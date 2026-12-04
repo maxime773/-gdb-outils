@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<!-- OUTIL
+     titre: Motifs d'appel — vocal bot
+     description: Classe les réponses des clients au vocal bot, compare les mois entre eux et fait ressortir les scénarios à jouer.
+     categorie: DATA
+     ia: non
+-->
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Motifs d'appel — vocal bot — Gaz de Bordeaux</title>
+<link rel="stylesheet" href="styles.css" />
+<script src="chart.min.js"></script>
+<script src="exceljs.min.js"></script>
+<script src="feedback.js"></script>
+<style>
+  /* ---- barre des mois ---- */
+  .months{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:18px}
+  .months .lab{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--slate)}
+  .mchip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line-2);background:#fff;border-radius:var(--radius);
+         padding:7px 12px;font-size:.9rem;font-weight:600;color:var(--ink);cursor:pointer;font-family:var(--sans)}
+  .mchip:hover{border-color:var(--signal)}
+  .mchip[aria-pressed="true"]{background:var(--steel);border-color:var(--steel);color:var(--paper)}
+  .mchip .n{font-family:var(--mono);font-size:11px;font-weight:400;opacity:.75}
+  .mchip .x{font-family:var(--mono);font-size:13px;opacity:.6;padding:0 2px}
+  .mchip .x:hover{opacity:1;color:var(--signal)}
+  .mchip.tmp{border-style:dashed}
+
+  /* ---- bandeau d'écoute animé ---- */
+  .listen{background:var(--steel);color:var(--paper);padding:26px 22px 22px}
+  .listen .q{font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--signal);margin-bottom:14px}
+  .listen .line{font-size:clamp(1.25rem,3.4vw,2rem);font-style:italic;line-height:1.25;min-height:2.6em;font-weight:500}
+  .listen .caret{display:inline-block;width:2px;height:1em;background:var(--signal);vertical-align:-.12em;margin-left:3px;animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .wave{display:flex;align-items:center;gap:3px;height:28px;margin-top:16px}
+  .wave i{display:block;width:3px;height:4px;border-radius:2px;background:var(--signal);opacity:.85;transition:height .12s linear}
+
+  /* ---- chiffres clés ---- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
+  .kpi{border:1px solid var(--line-2);border-radius:var(--radius);padding:14px 16px;background:#fff;border-left:4px solid var(--steel)}
+  .kpi .v{font-size:1.6rem;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+  .kpi .l{color:var(--slate);font-size:.84rem;margin-top:4px}
+  .kpi .d{font-family:var(--mono);font-size:11.5px;margin-top:6px}
+  .kpi.alt{border-left-color:var(--signal)}
+  .up{color:var(--steel)}.down{color:var(--signal)}.flat{color:var(--slate)}
+
+  /* ---- navigation interne ---- */
+  .subnav{display:flex;gap:4px;flex-wrap:wrap;margin-top:26px;border-bottom:1px solid var(--line-2);padding-bottom:0}
+  .subnav button{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);
+                 background:none;border:none;border-bottom:2px solid transparent;padding:9px 12px;cursor:pointer;margin-bottom:-1px}
+  .subnav button:hover{color:var(--ink)}
+  .subnav button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--signal);font-weight:700}
+
+  /* ---- spectre & classement ---- */
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  .legend button{font-family:var(--mono);font-size:11.5px;border:1px solid var(--line-2);background:#fff;color:var(--ink);
+                 padding:6px 11px;border-radius:var(--radius);cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+  .legend button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+  .dot{width:10px;height:10px;border-radius:2px;display:inline-block;flex:none}
+  .spectrum{display:flex;height:74px;gap:2px;background:var(--paper-2);border-radius:var(--radius);overflow:hidden}
+  .spectrum button{overflow:hidden;border:0;padding:0;cursor:pointer;min-width:3px;position:relative;transition:opacity .2s ease,filter .2s ease}
+  .spectrum button span{position:absolute;left:7px;right:5px;bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+                        color:#fff;font-size:12px;font-weight:600;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+  .spectrum button.dim{opacity:.2}
+  .spectrum button.sel{box-shadow:inset 0 -5px 0 var(--ink)}
+  .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:26px;margin-top:22px;align-items:start}
+  .rank{list-style:none}
+  .rank li button{width:100%;display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;text-align:left;
+                  background:none;border:0;border-bottom:1px solid var(--line);padding:9px 8px;cursor:pointer;font-family:var(--sans);color:var(--ink)}
+  .rank li button:hover{background:var(--paper)}
+  .rank li button.sel{background:var(--paper);box-shadow:inset 3px 0 0 var(--signal)}
+  .rank .nm{font-weight:600;font-size:.95rem}
+  .rank .vl{font-family:var(--mono);font-size:11.5px;color:var(--slate)}
+  .rank .bar{grid-column:1/-1;height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+  .rank .bar i{display:block;height:100%;width:0;transition:width .5s ease}
+  .rank li.hide{display:none}
+  .detail{border:1px solid var(--line-2);border-radius:var(--radius);padding:20px;background:var(--paper)}
+  .detail .tag{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);
+               display:inline-flex;align-items:center;gap:7px;margin-bottom:8px}
+  .detail h3{font-size:1.15rem;letter-spacing:-.01em}
+  .detail .big{font-size:2.6rem;font-weight:800;letter-spacing:-.03em;line-height:1.05;margin-top:6px}
+  .detail .big small{font-family:var(--mono);font-size:12px;font-weight:400;color:var(--slate);margin-left:8px;letter-spacing:0}
+  .detail h4{font-family:var(--mono);font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--slate);margin:20px 0 9px}
+  .srow{display:grid;grid-template-columns:minmax(0,10em) 1fr 3.2em;gap:10px;align-items:center;font-size:.9rem;margin:6px 0}
+  .srow .tr{height:12px;background:#fff;border:1px solid var(--line);border-radius:2px;overflow:hidden}
+  .srow .tr i{display:block;height:100%;width:0;transition:width .5s ease}
+  .srow b{text-align:right;font-family:var(--mono);font-size:12px}
+  .tokens{display:flex;flex-wrap:wrap;gap:6px}
+  .tokens span{background:#fff;border:1px solid var(--line);border-radius:2px;padding:4px 9px;font-size:.88rem}
+  .tokens span em{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--slate);margin-left:6px}
+  .quotes{list-style:none}
+  .quotes li{font-style:italic;font-size:.95rem;padding:5px 0 5px 12px;border-left:2px solid var(--line-2);margin:4px 0}
+  .fineprint{font-family:var(--mono);font-size:11px;color:var(--slate);margin-top:16px;line-height:1.6}
+
+  /* ---- évolution ---- */
+  .movers{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:22px}
+  .mover{border:1px solid var(--line-2);border-radius:var(--radius);padding:14px 16px;background:#fff}
+  .mover .t{font-weight:700;font-size:.95rem}
+  .mover .d{font-size:1.5rem;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+  .mover .s{color:var(--slate);font-size:.82rem;margin-top:2px}
+  .chartbox{height:260px;margin-bottom:24px}
+
+  /* ---- scénarios ---- */
+  .filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  .filters button{font-family:var(--mono);font-size:11.5px;padding:7px 12px;border:1px solid var(--line-2);background:#fff;
+                  color:var(--ink);border-radius:var(--radius);cursor:pointer}
+  .filters button[aria-pressed="true"]{background:var(--steel);color:var(--paper);border-color:var(--steel)}
+  .scen{border:1px solid var(--line-2);border-radius:var(--radius);margin-bottom:8px;background:#fff;overflow:hidden}
+  .scen>button{width:100%;display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding:14px 16px;
+               background:none;border:0;text-align:left;cursor:pointer;font-family:var(--sans);color:var(--ink)}
+  .prio{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:4px 8px;border-radius:2px;white-space:nowrap}
+  .p1{background:var(--steel);color:var(--paper)}
+  .p2{background:#DCE6F2;color:var(--steel)}
+  .p3{background:var(--signal-soft);color:#9A5B00}
+  .p0{background:var(--paper-2);color:var(--slate)}
+  .scen .t{font-weight:700;font-size:1.02rem}
+  .scen .s{display:block;color:var(--slate);font-size:.86rem;font-weight:400}
+  .scen .vol{font-family:var(--mono);font-weight:700;font-size:1.05rem;text-align:right;white-space:nowrap}
+  .scen .vol small{display:block;font-size:10px;font-weight:400;color:var(--slate);letter-spacing:.05em}
+  .scen .body{display:none;border-top:1px solid var(--line);padding:4px 16px 20px}
+  .scen.open .body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:26px}
+  .scen h5{font-family:var(--mono);font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--slate);margin:18px 0 9px}
+  .flow{list-style:none;counter-reset:s}
+  .flow li{counter-increment:s;position:relative;padding:0 0 14px 38px}
+  .flow li::before{content:counter(s);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;
+                   font-family:var(--mono);font-size:11px;background:var(--signal-soft);color:#9A5B00}
+  .flow li::after{content:"";position:absolute;left:11px;top:26px;bottom:0;width:2px;background:var(--line)}
+  .flow li:last-child::after{display:none}
+  .flow li b{display:block;font-size:.95rem}
+  .flow li span{color:var(--slate);font-size:.88rem}
+  .outcome{display:inline-block;font-family:var(--mono);font-size:11px;padding:4px 9px;border-radius:2px;background:var(--paper-2)}
+  .danger{border-left:3px solid #9A2B22;background:#FCEBEA;color:#9A2B22;padding:12px 14px;border-radius:0 var(--radius) var(--radius) 0;margin-top:12px;font-size:.88rem}
+
+  /* ---- qualité d'écoute ---- */
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+  .card{border:1px solid var(--line-2);border-radius:var(--radius);padding:18px;background:#fff}
+  .card h4{font-size:1rem;margin-bottom:4px}
+  .card p.h{color:var(--slate);font-size:.85rem;margin-bottom:14px}
+  .hist{display:flex;align-items:flex-end;gap:7px;height:150px}
+  .hist div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px}
+  .hist i{display:block;width:100%;height:0;border-radius:2px 2px 0 0;background:var(--slate);transition:height .6s ease}
+  .hist i.s{background:var(--steel)}
+  .hist em{font-style:normal;font-family:var(--mono);font-size:10.5px;color:var(--slate)}
+  .hist small{font-family:var(--mono);font-size:10.5px;color:var(--slate)}
+  .units{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;max-width:280px}
+  .units i{aspect-ratio:1;border-radius:2px;background:var(--steel)}
+  .units i.c{background:var(--signal)}
+  .units i.x{background:#9CA9B6}
+  .asr{list-style:none}
+  .asr li{display:grid;grid-template-columns:minmax(0,1fr) 10px minmax(0,1fr) 2.6em;gap:8px;align-items:baseline;
+          padding:7px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+  .asr .h{font-style:italic;text-decoration:line-through;text-decoration-color:#C8412E}
+  .asr .m{font-weight:600}
+  .asr .c{font-family:var(--mono);font-size:11.5px;color:var(--slate);text-align:right}
+
+  /* ---- explorateur ---- */
+  .search{display:grid;grid-template-columns:1fr auto;gap:10px}
+  .search input[type=search]{width:100%;padding:12px 14px;border:1px solid var(--line-2);border-radius:var(--radius);
+                             font-family:var(--sans);font-size:1rem;background:#fff;color:var(--ink)}
+  .search input[type=search]:focus{outline:none;border-color:var(--signal)}
+  .sopts{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:.88rem;color:var(--slate)}
+  .sopts label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .sopts select{padding:7px 9px;border:1px solid var(--line-2);border-radius:var(--radius);background:#fff;color:var(--ink);font-family:var(--sans);font-size:.88rem}
+  .scount{font-family:var(--mono);font-size:12px;color:var(--slate);margin:14px 0 8px;display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+  .scount b{color:var(--ink)}
+  .vlist{list-style:none;border:1px solid var(--line-2);border-radius:var(--radius);background:#fff;overflow:hidden}
+  .vlist li{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
+  .vlist li:last-child{border-bottom:0}
+  .vlist .v{font-style:italic;font-size:.95rem;overflow-wrap:anywhere}
+  .vlist .v mark{background:var(--signal-soft);color:inherit;border-radius:2px;padding:0 2px}
+  .vlist .f{font-family:var(--mono);font-size:10.5px;color:var(--slate);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .vlist .c{font-family:var(--mono);font-size:12px;font-weight:700;text-align:right;min-width:3ch}
+  .vlist .empty{display:block;padding:24px;text-align:center;color:var(--slate);font-style:normal}
+  .breakdown{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}
+  .breakdown span{font-family:var(--mono);font-size:11px;background:var(--paper-2);border-radius:2px;padding:3px 8px}
+  .more{display:block;margin:14px auto 0;font-family:var(--mono);font-size:11.5px;padding:9px 16px;border:1px solid var(--line-2);
+        background:#fff;color:var(--ink);border-radius:var(--radius);cursor:pointer}
+  .inline-btn{font-family:var(--mono);font-size:11.5px;padding:8px 13px;border:1px solid var(--line-2);background:#fff;color:var(--ink);
+              border-radius:var(--radius);cursor:pointer}
+  .inline-btn:hover{border-color:var(--signal);color:var(--signal)}
+
+  .pane{display:none}
+  .pane.on{display:block}
+
+  @media (max-width:820px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .split{grid-template-columns:1fr}
+    .scen.open .body{grid-template-columns:1fr;gap:0}
+    .spectrum button span{display:none}
+    .vlist li{grid-template-columns:1fr auto}
+    .vlist .f{grid-column:1/-1;grid-row:2}
+    .asr li{grid-template-columns:1fr auto}
+    .asr li .ar{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap tool-page">
+  <a class="back" href="index.html">← Catalogue</a>
+
+  <section class="tool-hero">
+    <span class="eyebrow">DATA · 05</span>
+    <h1>Motifs d'appel — vocal bot</h1>
+    <p>Déposez l'export des réponses des clients à la question d'accueil du vocal bot. L'outil classe chaque verbatim, dresse le portrait du mois, le compare aux mois précédents et fait ressortir les scénarios à jouer — avec un moteur de recherche sur tous les verbatims conservés.</p>
+  </section>
+
+  <div class="panel">
+    <div class="panel-strip"><span class="k">TRAITEMENT</span> local · aucun envoi réseau · les verbatims restent sur ce poste</div>
+    <div class="panel-body">
+
+      <div class="drop" id="drop">
+        <div class="drop-icon">🎧</div>
+        <div class="drop-title">Déposez les exports du mois</div>
+        <div class="drop-hint">.xlsx ou .csv — déposez les 8 exports du mois d'un coup. L'outil isole la colonne du verbatim, filtrée sur le type, et ne lit aucune autre colonne.</div>
+        <button class="link-btn" id="pick" type="button">ou choisir un fichier</button>
+        <input type="file" id="file" accept=".xlsx,.xlsm,.csv" multiple hidden />
+      </div>
+
+      <div class="months" id="months"></div>
+      <div id="messages"></div>
+      <div id="prep" style="display:none"></div>
+      <div class="progress" id="progress" style="display:none">
+        <div class="track"><div class="fill" id="fill"></div></div>
+        <div class="pstatus" id="pstatus"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="report" style="display:none">
+
+    <div class="panel">
+      <div class="listen">
+        <div class="q">Le bot demande : la raison de votre appel</div>
+        <div class="line"><span id="typed"></span><span class="caret"></span></div>
+        <div class="wave" id="wave"></div>
+      </div>
+      <div class="panel-body">
+        <div class="kpis" id="kpis"></div>
+        <p class="fineprint" id="cleannote" style="margin-top:12px"></p>
+        <div class="subnav" id="subnav" role="tablist"></div>
+
+        <div class="pane on" id="pane-motifs">
+          <h4 style="margin:22px 0 6px">Ce que les clients ont demandé</h4>
+          <p class="drop-hint" style="margin-bottom:16px">Chaque bande vaut une famille de motifs, à la taille de son volume ; la couleur dit ce que le bot peut en faire. Cliquez pour le détail et les vraies formulations.</p>
+          <div class="legend" id="legend"></div>
+          <div class="spectrum" id="spectrum"></div>
+          <div class="split">
+            <ol class="rank" id="rank"></ol>
+            <aside class="detail" id="detail"></aside>
+          </div>
+        </div>
+
+        <div class="pane" id="pane-evolution">
+          <h4 style="margin:22px 0 6px">Ce qui bouge d'un mois sur l'autre</h4>
+          <p class="drop-hint" style="margin-bottom:16px" id="evo-lead"></p>
+          <div id="evo-body"></div>
+        </div>
+
+        <div class="pane" id="pane-scenarios">
+          <h4 style="margin:22px 0 6px">Les scénarios à jouer dans le bot</h4>
+          <p class="drop-hint" style="margin-bottom:16px">Classés par priorité : le volume d'abord, puis la capacité à traiter la demande sans conseiller. Les volumes sont recalculés sur le mois affiché.</p>
+          <div class="filters" id="filters"></div>
+          <div id="scenlist"></div>
+        </div>
+
+        <div class="pane" id="pane-ecoute">
+          <h4 style="margin:22px 0 6px">Ce que le bot entend vraiment</h4>
+          <p class="drop-hint" style="margin-bottom:16px">Avant d'ajouter des scénarios, le plus gros levier est la compréhension : des réponses très courtes, une part non exploitable, une transcription qui déforme certains mots.</p>
+          <div class="grid3">
+            <div class="card">
+              <h4>Longueur des réponses</h4>
+              <p class="h">Nombre de mots par réponse. En bleu, trois mots ou moins.</p>
+              <div class="hist" id="hist"></div>
+            </div>
+            <div class="card">
+              <h4>Sur 100 réponses</h4>
+              <p class="h"><span class="dot" style="background:var(--steel)"></span> motif identifiable &nbsp;<span class="dot" style="background:var(--signal)"></span> conseiller sans motif &nbsp;<span class="dot" style="background:#9CA9B6"></span> flou, bruit ou incompris</p>
+              <div class="units" id="units"></div>
+            </div>
+            <div class="card">
+              <h4>Mots mal transcrits</h4>
+              <p class="h">À ajouter aux exemples lexicaux dans Dydu.</p>
+              <ul class="asr" id="asr"></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="pane" id="pane-nettoyage">
+          <h4 style="margin:22px 0 6px">Ce qui est écarté, rattrapé, et ce qui résiste</h4>
+          <p class="drop-hint" style="margin-bottom:16px">Les lignes qui ne sont pas des réponses de clients sortent du comptage. Ce qui reste incompris est trié par type d'échec, parce qu'un mot mal transcrit et une phrase coupée n'appellent pas le même correctif.</p>
+          <div id="clean-body"></div>
+        </div>
+
+        <div class="pane" id="pane-verbatims">
+          <h4 style="margin:22px 0 6px">Moteur de recherche des verbatims</h4>
+          <p class="drop-hint" style="margin-bottom:16px">Tous les verbatims des mois conservés sur ce poste. Cherchez un mot, ou testez une liste de mots-clés séparés par des virgules comme vous le feriez dans Dydu : l'outil dit combien de réponses ils attrapent et dans quels motifs elles tombent aujourd'hui.</p>
+          <div class="search">
+            <input type="search" id="q" placeholder="attestation, puissance, décès…" aria-label="Rechercher dans les verbatims" />
+            <button class="inline-btn" id="csv" type="button">Exporter en CSV</button>
+          </div>
+          <div class="sopts">
+            <label><input type="checkbox" id="multi" /> mots-clés séparés par des virgules (au moins un suffit)</label>
+            <label>Motif <select id="qf"></select></label>
+            <label>Mois <select id="qm"></select></label>
+          </div>
+          <div class="scount" id="scount"></div>
+          <div class="breakdown" id="breakdown"></div>
+          <ul class="vlist" id="vlist"></ul>
+          <button class="more" id="more" type="button">Afficher plus</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div class="colophon"><span>Gaz de Bordeaux — DATA · 05</span><span>ExcelJS · Chart.js — embarqués</span></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ====================================================================
+   1. RÈGLES DE CLASSIFICATION
+   L'ordre compte : la première règle qui accroche donne le motif.
+   Les motifs précis passent avant les motifs flous.
+   ==================================================================== */
+var RULES = [
+["Refus de reformulation","Le bot a mal compris, le client corrige","^(pas du tout|c'est pas ca|c'est pas cela|ce n'est pas ca|j'ai pas compris|je n'ai pas compris|j'ai rien compris|vous n'avez pas compris|vous avez mal compris|vous comprenez pas|non merci)\\b|^(ah |mais |bah |ben |euh )?non[, ]+(non|c'est pas|ce n'est pas|pas ca|pas du tout|j'ai pas|je n'ai pas|vous n'avez pas|mal compris)|pas ce que j'ai dit|j'ai pas dit ca|je n'ai pas dit ca|ce n'est pas ce que"],
+["Hors sujet / bruit","Réponse vide ou inaudible","mis en attente|ne quittez pas|dtmf|^\\s*(non non|non c'est pas ca|ouais|je je souhaite|bonjour je souhaite|au revoir|attendez|attends|c'est bon|c'est ca|alors|okay|um|uh non|ah oui|oui allo|allo allo|je|un|tout|autre|c'est pour|je souhaite un|je souhaite le|s'il vous plait|madame|papa|parce que|alors non|tant pis|[0-9 ]+|non|oui|allo|uh|euh|hum|ok|d'accord|bonjour|merci|1|2|3|0|je souhaite|je voudrais|je veux|ah|quoi|pardon|hein|non ah|voila|c'est quoi ce truc|qu'est ce qu'il te demande|raymond|je souhaite discuter)\\s*$"],
+["Urgence / sécurité","Odeur ou fuite de gaz","odeur|fuite|ca sent le gaz|sent le gaz"],
+["Concurrent / erreur d'aiguillage","Client d'un autre fournisseur ou GRDF/Enedis","\\bedf\\b|engie|total ?energ|enedis|grdf|regaz|\\bregie\\b|eni\\b|ekwateur|vattenfall|mint|octopus|ohm|plum|sowee"],
+["Dépannage / incident","Coupure, panne, plus de gaz ou d'électricité","coupure|eau chaude|rupture|depann|souci lie a mon gaz|coupe|panne|plus de gaz|pas de gaz|plus d'electricite|pas d'electricite|plus de courant|pas de courant|electricite ne fonctionne|ne fonctionne|marche plus|disjonct|sans gaz|sans electricite|retablissement|retablir|remise en service"],
+["Recouvrement / impayé","Relance, impayé, rejet, mise en demeure","impaye|lettre de rappel|rappel de paiement|rappel pour|rappel facture|relance|rejet|rejete|mise en demeure|huissier|recouvrement|contentieux|retard de paiement|dette|injonction|coupure pour impaye|reduction de puissance|limitation"],
+["Paiement","Délai, paiement en plusieurs fois","plusieurs fois|echelonn|delai|report|etaler|plan d'apurement|facilite|en deux fois|en 2 fois|en trois fois|en 3 fois|difficult"],
+["Paiement","Chèque énergie, aides","cheque energie|check energie|chaque energie|check energy|cheque|fsl|aide|assistante sociale|ccas"],
+["Paiement","Payer ou régler une facture","payer|paye|regler|reglement|paiement|carte bancaire|carte bleue|\\bcb\\b|virement|payement"],
+["Paiement","Prélèvement, RIB, mandat","prelev|\\brib\\b|coordonnees bancaires|banc|iban|mandat"],
+["Mensualisation / échéancier","Échéancier, mensualisation, mensualités","echeanc|mensualis|mensualit|mensuel|echeance|acompte"],
+["Facturation","Réclamation, facture élevée ou erronée","reclamation|contest|erreur|trop cher|elevee|exorbit|augmentation|anormal|probleme|pas normal|double|incomprehens|litige|plainte|trop eleve|montant"],
+["Facturation","Relevé, index, estimation","releve|\\blecture\\b|index|linky|estimation|estime|compteur communicant|autorelev|consommation|\\bconso\\b"],
+["Facturation","Remboursement, trop-perçu, régularisation","rembours|trop percu|regularis|\\bun avoir\\b|\\bsolde\\b|\\bcredit\\b|debite 2 fois|debite deux fois|preleve 2 fois|preleve deux fois|double prelevement"],
+["Facturation","Explication, duplicata, info facture","factur|facteur|duplicata|fracture|explication"],
+["Documents","Attestation, justificatif de domicile","attestation|justificatif|preuve|certificat|atestation|attestion|combat"],
+["Déménagement","Déménagement, changement d'adresse","demenag|\\bamenagement|change d'appartement|changer mon adresse|emmenag|changement d'adresse|nouvelle adresse|nouveau logement|nouvel appartement|nouvelle maison|je quitte|quitter mon logement|changer d'adresse|demenage"],
+["Résiliation","Résilier un contrat ou un abonnement","resili|retract|resigna|cloture|arreter mon contrat|arret de contrat|arret du contrat|fermeture|fermer mon|mettre fin|annuler mon contrat|annulation de contrat|annulation du contrat|stopper|resilier|resil"],
+["Mise en service / ouverture","Ouverture de compteur, mise en service","ouverture de compteur|ouverture compteur|ouvrir un compteur|ouvrir le compteur|ouvrir le gaz|ouverture du gaz|ouverture de gaz|ouverture gaz|mise en service|raccord|branchement|ouverture de ligne|ouverture d'electricite|ouverture de l'electricite|ouvrir l'electricite|mettre en service|ouverture d'un compteur|ouverture de l'energie|ouvrir le courant|ouverture du compteur|pce|pdl|point de livraison"],
+["Mise en service / ouverture","Ouverture de compteur, mise en service","ouvrir une ligne|ouvrir 1 1 compte|activ|mettre le gaz|remettre le gaz|remise du gaz|remise en route|mise en route|allumer gaz|reinstall|installation.*compteur|installer.*compteur|poser.*compteur|installation gaz|mettre le compteur|remettre le compteur|reactivation|gaz a mon nom|alimentation gaz|mettre en route"],
+["Rappel / suivi","Suivi de dossier, courrier, rappel reçu","suivi|dossier|rappelle|rappeler|promesse de rappel|courrier|on m'a appele|on vient de m'appeler|vous qui m'appelle|m'a appele|nouvelles|je viens de recevoir|bien ete recu|recu|reponse a"],
+["Rendez-vous / intervention","Rendez-vous technicien, intervention","rendez|rdv|technicien|intervention|passage"],
+["Souscription / nouveau client","Souscrire, nouveau contrat","souscri|changer de fournisseur|changement de fournisseur|changement fournisseur|adher|adhesion|inscrire|creer un compte|nouveau contrat|ouvrir un contrat|ouverture de contrat|ouverture d'un contrat|ouverture, contrat|ouvrir un compte|ouverture de compte|nouveau client|abonnement|abonner|devenir client|prendre un contrat|faire un contrat|contrat chez vous|s'inscrire|inscription|creer un contrat|creation de contrat|ouvrir un nouveau|ouverture|souscription|contrat de gaz|contrat gaz|contrat electricite|contrat d'electricite"],
+["Offres & tarifs","Devis, offres, prix, HP-HC","devis|prime cee|cee|simulation|forfait|tarif|prix|offre|heures creuses|heures pleines|\\bhc\\b|\\bhp\\b|kwh|comparer|moins cher|promo|parrain|verte|fixe|indexe|trv|reglemente|option"],
+["Modification de contrat","Puissance, titulaire, changement de contrat","puissance|kva|changement de nom|changer de nom|titulaire|cotitulaire|modifi|changement de contrat|changer de contrat|changer mon contrat|transfert|succession|deces|decede|changement de|mise a jour"],
+["Espace client / compte","Espace client, identifiants, email, n° client","espace client|espace personnel|compte en ligne|bloque|creer mon compte|mot de passe|identifiant|connexion|connecter|site|application|appli|mail|numero client|reference client|compte client|mon compte|mes coordonnees|coordonnees|numero de telephone"],
+["Entretien / services","Chaudière, entretien, travaux","chaudiere|entretien|ramonage|travaux|maintenance|cuisiniere|chauffe eau|pompe a chaleur|panneau|solaire|borne|isolation|robinet|bouchon|cle de fermeture"],
+["Demande de conseiller","Parler à un conseiller","conseil|relation client|concile|quelqu'un|humain|personne physique|operateur|operatrice|service client|standard|agent|interlocut|en relation|joindre|parler|discuter"],
+/* --- Rattrapage : motifs réels que les règles précises avaient laissé passer.
+       Placé ici, ce bloc ne voit que ce qu'aucune règle précise n'a pris. --- */
+["Dépannage / incident","Coupure, panne, plus de gaz ou d'électricité","plus le gaz|plus l'electricite|plus d'eau chaude|plus de chauffage|electricite non fournie|gaz non fourni|j'ai pas le gaz|j'ai plus le"],
+["Mise en service / ouverture","Ouverture de compteur, mise en service","^(je (souhaite|voudrais|veux|souhaiterais)[ e]*)?(l'|d')?ouvrir\\b|^ouverture\\b|ouvrir (un|une|le|la|mon|ma|1)\\b|ouvrir compte|ouvrir service"],
+["Mise en service / ouverture","Intervention sur le compteur","(changer|changement|remplac|retir|retrait|enlev|enlevement|nouveau|nouvelle|poser|depose|installer) (de |du |le |la |un |une |mon )?compteur|compteur (a changer|a remplacer|a retirer)"],
+["Modification de contrat","Puissance, titulaire, changement de contrat","triphase|monophase|monopase|tri phase|mono phase"],
+["Offres & tarifs","Devis, offres, prix, HP-HC","jour et nuit|code de reduction|code promo|bon de reduction"],
+["Documents","Attestation, justificatif de domicile","quittance"],
+["Souscription / nouveau client","Souscrire, nouveau contrat","change de fournisseur|fournisseur de gaz|fournisseur d'electricite|partir chez vous|venir chez vous|passer chez vous|etre client chez vous"],
+["Demande de conseiller","Parler à un conseiller","gestionnaire de compte|service commercial|service technique|un responsable|la direction"],
+
+["Contrat (flou)","Question générique sur le contrat","contrat|contr\\b|contraste|contra\\b|mon contrat"],
+["Énergie seule (flou)","Mot « gaz », « électricité » ou « compteur » seul","^\\s*(le |la |mon |du )?(gaz|electricite|compteur( de gaz| gaz| electrique)?)\\s*$"],
+["Renseignement (flou)","Demande d'information générique","renseign|information|question|savoir|info"],
+
+/* --- Qualification du reste : au lieu d'un fourre-tout « non compris »,
+       on nomme le type d'échec, qui n'appelle pas le même correctif. --- */
+["Changement (flou)","Le client veut changer, sans dire quoi","^(je (souhaite|voudrais|veux|souhaiterais)[ e]*)?(un |une |le |la |de )?(changement|changer|modifier|modification)\\b"],
+["Réponse tronquée","Le client a été coupé avant de dire l'objet","^(je (souhaite|voudrais|veux|cherche|souhaiterais|desire)|j'aimerais|j'appelle|je vous appelle|c'est pour|il faut|il faudrait|j'ai besoin|je dois|je viens)([ ']+(un|une|le|la|les|des|de|d'|a|avoir|savoir|faire|connaitre|verifier|demander|poser|obtenir|prendre))*$"]
+];
+
+/* Étage 0 du nettoyage : ces lignes ne sont pas des réponses de clients.
+   Elles sortent du comptage, mais restent comptées à part dans l'onglet Nettoyage. */
+var MARKER_RE=/#[a-zA-Z0-9_.\-]{1,40}#/g;          // #silentuser#, #dtmf_star#, #vocalwelcome#…
+var SYSTEM_RE=/votre appel a ete mis en attente|ne quittez pas|cet appel (sera|est) enregistre|votre correspondant va vous (reprendre|repondre)|bienvenue (chez|au) gaz de bordeaux|toutes nos lignes sont occupees/;
+var MARKER_LABELS={
+  "#silentuser#":"Le client n'a rien dit",
+  "#vocalwelcome#":"Message d'accueil du bot",
+  "#dtmf_star#":"Touche étoile du clavier",
+  "#dtmf_hash#":"Touche dièse du clavier",
+  "#nomatch#":"Aucune intention détectée",
+  "#nomatch_timeout#":"Silence après relance",
+  "#timeout#":"Délai de réponse dépassé",
+  "#hangup#":"Le client a raccroché"
+};
+/* Nommé « mot isolé » plutôt que « non compris » : un seul mot, aucun motif reconnu. */
+var MONO_FAM=["Mot isolé non reconnu","Un seul mot, aucun motif reconnu"];
+/* À incrémenter dès qu'une règle change : les mois déjà enregistrés sont alors recalculés. */
+var RULES_VERSION=2;
+
+var SUBS = {
+"Souscription / nouveau client":[["Gaz précisé","\\bgaz|gas|gaff"],["Électricité précisée","electri|courant"],["Nouveau logement","emmenag|nouvel|nouveau logement|appartement|maison"],["Changement de fournisseur","fournisseur"],["Devis","devis"]],
+"Facturation":[["Réclamation, montant","reclam|contest|erreur|trop|elevee|augment|anormal|probleme|pas normal|double|montant"],["Comprendre la facture","comprendre|explic|detail|renseign|information|question"],["Relevé, index, estimation","releve|index|lecture|linky|estim|consommation"],["Remboursement, régularisation","rembours|regularis|trop percu"],["Pas reçue, duplicata","pas recu|recevoir|duplicata|copie|envoyer|obtenir"]],
+"Paiement":[["Payer, régler","payer|regler|reglement|paiement|payement"],["Prélèvement, RIB","prelev|rib|banc|iban|mandat"],["Chèque énergie, aides","cheque|check|chaque|aide"],["Délai, plusieurs fois","plusieurs fois|delai|echelonn|report|difficult"]],
+"Résiliation":[["Gaz précisé","gaz"],["Électricité précisée","electri"],["Rétractation","retract"]],
+"Dépannage / incident":[["Électricité","electri|courant|disjonct|linky"],["Gaz","gaz"],["Eau chaude, chaudière","eau chaude|chaudiere"],["Toujours pas, après ouverture","toujours|ouvert|souscrit|emmenag|depuis"]],
+"Modification de contrat":[["Titulaire, nom, décès","nom|titulaire|deces|decede|succession"],["Puissance","puissance|kva|phase|disjonct"],["Changer d'offre","changer de contrat|changement de contrat|offre|forfait"],["Coordonnées","mail|adresse|coordonn|telephone|information"]],
+"Recouvrement / impayé":[["Impayé","impaye"],["Lettre de rappel, relance","rappel|relance"],["Rejet de prélèvement","rejet"],["Mise en demeure","demeure|huissier|contentieux"]],
+"Mensualisation / échéancier":[["Modifier le montant","modif|changer|changement|baisser|augment|reduire|diminu"],["Information","info|renseign|savoir|comprendre|explic"],["Mettre en place","mettre|passer|souscrire|mise en place"]],
+"Offres & tarifs":[["Devis","devis"],["Prix, tarif","prix|tarif|kwh"],["Offres, forfait","offre|promo|parrain|forfait"],["Heures pleines, creuses","creuse|pleine|\\bhc\\b|\\bhp\\b"]],
+"Mise en service / ouverture":[["Ouverture de compteur","ouvr|ouvert|mise en service|mise en route|activ"],["Installation, raccordement","install|raccord|branch|poser"],["Numéro PCE, PDL","pce|pdl|point de livraison"]],
+"Déménagement":[["Je déménage","demenag"],["J'emménage","emmenag|nouvel|nouveau"],["Changement d'adresse","adresse"]],
+"Rendez-vous / intervention":[["Technicien, intervention","technicien|intervention"],["Annuler, décaler","annul|decaler|modif|report|changer"]],
+"Concurrent / erreur d'aiguillage":[["EDF","\\bedf"],["Enedis","enedis"],["Engie","engie"],["GRDF","grdf"]],
+"Documents":[["Attestation de contrat","attestation|atestation|attestion|combat"],["Justificatif de domicile","justificatif|domicile|preuve"]],
+"Espace client / compte":[["Connexion, mot de passe","connex|connecter|mot de passe|identifiant|bloque"],["Coordonnées, email","mail|coordonn|telephone|adresse"],["Numéro client","numero client|reference"]],
+"Entretien / services":[["Chaudière","chaudiere|chauffe eau"],["Entretien, maintenance","entretien|ramonage|maintenance"],["Travaux, équipements","travaux|panneau|solaire|borne|pompe a chaleur|isolation"]],
+"Rappel / suivi":[["Courrier reçu","courrier|recu|lettre"],["On m'a appelé","appele|rappelle|rappeler"],["Suivi de dossier","suivi|dossier"]]
+};
+
+var GROUPS = {
+  self:{label:"Selfcare possible", color:"#0B3A67"},
+  qual:{label:"À qualifier puis orienter", color:"#2C6DA3"},
+  human:{label:"Conseiller ou message dédié", color:"#EF7D00"},
+  vague:{label:"À reformuler", color:"#9CA9B6"}
+};
+var FAM = {
+  "Souscription / nouveau client":["qual","Souscription"],
+  "Facturation":["human","Facturation"],
+  "Paiement":["self","Paiement"],
+  "Demande de conseiller":["human","Conseiller sans motif"],
+  "Résiliation":["qual","Résiliation"],
+  "Non classé":["vague","Non compris"],
+  "Contrat (flou)":["vague","« Contrat » flou"],
+  "Mensualisation / échéancier":["self","Échéancier"],
+  "Hors sujet / bruit":["vague","Bruit / hors sujet"],
+  "Mise en service / ouverture":["qual","Mise en service"],
+  "Déménagement":["qual","Déménagement"],
+  "Offres & tarifs":["qual","Offres & tarifs"],
+  "Modification de contrat":["qual","Modification contrat"],
+  "Dépannage / incident":["human","Dépannage"],
+  "Documents":["self","Attestation"],
+  "Recouvrement / impayé":["human","Recouvrement"],
+  "Renseignement (flou)":["vague","« Renseignement » flou"],
+  "Espace client / compte":["self","Espace client"],
+  "Rendez-vous / intervention":["self","RDV technicien"],
+  "Rappel / suivi":["human","Suivi / courrier"],
+  "Entretien / services":["human","Entretien chaudière"],
+  "Énergie seule (flou)":["vague","« Gaz » seul"],
+  "Concurrent / erreur d'aiguillage":["human","Autre fournisseur"],
+  "Urgence / sécurité":["human","Fuite de gaz"],
+  "Refus de reformulation":["vague","Refus de reformulation"],
+  "Changement (flou)":["vague","« Changer » flou"],
+  "Réponse tronquée":["vague","Réponse tronquée"],
+  "Mot isolé non reconnu":["vague","Mot isolé"]
+};
+
+var SCEN = [
+ {id:"paiement",prio:1,title:"Payer une facture",sub:"Le plus rentable à automatiser",outcome:"Selfcare",
+  parts:[["Paiement","payer|regler|reglement|paiement|payement"]],
+  triggers:["payer ma facture","régler une facture","paiement, facture","règlement de facture","je vous paye la facture"],
+  flow:[["Identifier le client","Matching téléphone puis contrôle des références."],["Annoncer le solde","Montant dû et date d'échéance."],["Proposer le paiement","Carte bancaire par le serveur vocal ou lien envoyé par SMS."],["Confirmer","Message de confirmation et envoi du reçu."]],
+  variants:["« J'ai reçu une relance mais j'ai payé » : vérifier l'état du paiement avant tout.","« Je voudrais savoir si ma facture est payée » : annonce du statut."]},
+ {id:"souscription",prio:1,title:"Souscrire un contrat",sub:"Le premier motif, à découper",outcome:"Qualifier puis orienter",
+  parts:[["Souscription / nouveau client",null]],
+  triggers:["souscrire un contrat","nouveau contrat","ouvrir un contrat","abonnement","changer de fournisseur","contrat de gaz"],
+  flow:[["Qualifier la situation","Nouveau logement, changement de fournisseur ou simple devis ?"],["Préciser l'énergie","Gaz, électricité ou les deux : peu de clients le disent spontanément."],["Orienter","Lien de souscription en ligne par SMS, ou transfert à l'équipe commerciale avec la qualification."]],
+  variants:["Nouveau logement : bascule vers le parcours déménagement.","Devis : message sur les offres puis transfert."]},
+ {id:"demenagement",prio:1,title:"Parcours déménagement",sub:"Un moment de vie, plusieurs motifs",outcome:"Qualifier puis orienter",
+  parts:[["Déménagement",null],["Mise en service / ouverture",null]],
+  triggers:["je déménage","emménagement","changement d'adresse","ouverture de compteur","mise en service","numéro PCE"],
+  flow:[["Poser la question clé","Vous quittez un logement, vous arrivez dans un nouveau, ou les deux ?"],["Traiter le départ","Date de départ et relevé de sortie."],["Traiter l'arrivée","Adresse, énergie, date de mise en service."],["Aider sur le PCE / PDL","Message expliquant où trouver le numéro du compteur."],["Transférer si besoin","Avec la qualification complète."]],
+  variants:["« Aménagement » est souvent une mauvaise transcription de « emménagement »."]},
+ {id:"resiliation",prio:1,title:"Résilier un contrat",sub:"Éviter les appels inutiles",outcome:"Qualifier puis orienter",
+  parts:[["Résiliation",null]],
+  triggers:["résiliation","résilier mon contrat","clôture contrat","résilier mon abonnement","rétractation"],
+  flow:[["Demander le motif","Changement de fournisseur, déménagement ou autre ?"],["Changement de fournisseur","Message : la résiliation est automatique, aucune démarche nécessaire."],["Déménagement","Bascule vers le parcours déménagement."],["Autre motif","Transfert à un conseiller."]],
+  variants:["Rétractation après une souscription récente : message dédié sur le délai."]},
+ {id:"attestation",prio:1,title:"Attestation de contrat",sub:"100 % selfcare, gain rapide",outcome:"Selfcare",
+  parts:[["Documents",null]],
+  triggers:["attestation de contrat","justificatif de domicile","attestation de combat","preuve d'adresse"],
+  flow:[["Identifier le client","Matching téléphone et références."],["Choisir le canal","Email ou SMS."],["Envoyer le document","Confirmation vocale de l'envoi."]],
+  variants:["« Modifier le nom ou l'adresse sur l'attestation » : transfert conseiller."]},
+ {id:"facture",prio:2,title:"Facture élevée ou incomprise",sub:"Message pédagogique avant transfert",outcome:"Message puis conseiller",
+  parts:[["Facturation","reclam|contest|erreur|trop|elevee|augment|anormal|probleme|pas normal|double|montant|comprendre|explic|detail"]],
+  triggers:["comprendre ma facture","problème de facture","réclamation","facture trop élevée","régularisation","fracture"],
+  flow:[["Identifier la nature","Montant anormal, incompréhension, facture non reçue ?"],["Message régularisation","Expliquer estimation et facture de régularisation."],["Proposer l'auto-relevé","Pour les demandes de relevé ou d'index."],["Transférer","Au service facturation avec le motif."]],
+  variants:["Facture non reçue ou duplicata : renvoi vers l'espace client ou envoi par SMS."]},
+ {id:"echeancier",prio:2,title:"Modifier son échéancier",sub:"Surtout des demandes de changement de montant",outcome:"Selfcare partiel",
+  parts:[["Mensualisation / échéancier",null]],
+  triggers:["échéancier","modifier mon échéancier","mensualisation","mensualité","mentalisation"],
+  flow:[["Identifier le client",""],["Annoncer l'échéancier en cours","Montant et prochaine échéance."],["Proposer l'ajustement","Hausse ou baisse dans les limites autorisées, sinon transfert."]],variants:[]},
+ {id:"prelevement",prio:2,title:"Prélèvement et RIB",sub:"Changement de RIB, de date, mandat SEPA",outcome:"Selfcare",
+  parts:[["Paiement","prelev|rib|banc|iban|mandat"]],
+  triggers:["modifier mes prélèvements","changement de RIB","changer la date de prélèvement","mandat de prélèvement"],
+  flow:[["Qualifier","Nouveau RIB, date, ou mise en place du prélèvement ?"],["Envoyer le lien","Formulaire sécurisé ou espace client par SMS."],["Message délais","Délai de prise en compte avant la prochaine échéance."]],variants:[]},
+ {id:"difficultes",prio:2,title:"Difficultés de paiement",sub:"Sensible : ton empathique",outcome:"Transfert prioritaire",
+  parts:[["Recouvrement / impayé",null],["Paiement","plusieurs fois|delai|echelonn|difficult|cheque|aide"]],
+  triggers:["facture impayée","lettre de rappel","rejet de prélèvement","délai pour payer","chèque énergie","payer en plusieurs fois"],
+  flow:[["Accueillir sans jugement","Message rassurant sur les solutions possibles."],["Informer","Chèque énergie et facilités de paiement."],["Traiter le rejet de prélèvement","Message dédié et proposition de paiement immédiat."],["Transférer en priorité","Vers le recouvrement."]],variants:[]},
+ {id:"depannage",prio:3,title:"Coupure, panne, fuite",sub:"La sécurité avant tout",outcome:"Message dédié",
+  parts:[["Dépannage / incident",null],["Urgence / sécurité",null]],
+  triggers:["coupure d'électricité","je n'ai plus de gaz","panne","odeur de gaz","fuite de gaz","toujours pas de courant"],
+  flow:[["Détecter l'urgence","Odeur ou fuite : message de sécurité immédiat, codé en dur, sans IA."],["Distinguer les cas","Après une mise en service, après un impayé, ou chaudière."],["Orienter","Distributeur, suivi de mise en service, recouvrement ou chauffagiste."]],
+  danger:"Les signalements de fuite ou d'odeur de gaz doivent déclencher un message vers le numéro d'urgence du distributeur, sans passer par l'analyse d'intention.",
+  variants:["« Facture payée et coupure de gaz » : recouvrement.","Eau chaude, chaudière : ne relève pas du fournisseur."]},
+ {id:"modification",prio:3,title:"Modifier son contrat",sub:"Puissance, titulaire, décès",outcome:"Qualifier puis orienter",
+  parts:[["Modification de contrat",null]],
+  triggers:["modification puissance","changement de nom","changer de contrat","pour un décès"],
+  flow:[["Qualifier","Puissance, titulaire, offre ou coordonnées ?"],["Puissance","Message sur la démarche et le délai distributeur."],["Décès","Scénario dédié, ton adapté, transfert direct."],["Coordonnées","Renvoi vers l'espace client."]],variants:[]},
+ {id:"petits",prio:3,title:"Petits scénarios rapides",sub:"RDV, espace client, courrier, autre fournisseur",outcome:"Message dédié",
+  parts:[["Rendez-vous / intervention",null],["Espace client / compte",null],["Rappel / suivi",null],["Entretien / services",null],["Concurrent / erreur d'aiguillage",null]],
+  triggers:["annuler mon rendez-vous","espace client","je n'arrive pas à me connecter","courrier reçu","on m'a appelé","entretien chaudière","contrat EDF"],
+  flow:[["RDV technicien","Annuler ou décaler."],["Espace client","Aide à la connexion, lien de réinitialisation."],["Courrier ou rappel","Suivi de dossier ou transfert."],["Autre fournisseur","Message courtois de réorientation (EDF, Enedis)."]],variants:[]},
+ {id:"conseiller",prio:0,title:"« Je veux un conseiller »",sub:"Une demande sur douze, sans motif",outcome:"Rebond",
+  parts:[["Demande de conseiller",null]],
+  triggers:["parler à un conseiller","avoir un conseiller","joindre un conseiller","un conseiller"],
+  flow:[["Accepter la demande","« Je vous mets en relation. »"],["Rebondir","« Pour que votre conseiller soit prêt, dites-moi en quelques mots si c'est pour une facture, un contrat, un déménagement… »"],["Router","Vers un scénario automatisable si possible, sinon transfert qualifié."]],variants:[]},
+ {id:"flou",prio:0,title:"Demandes floues",sub:"« Contrat », « gaz », « renseignement »",outcome:"Relance",
+  parts:[["Contrat (flou)",null],["Renseignement (flou)",null],["Énergie seule (flou)",null],["Changement (flou)",null]],
+  triggers:["contrat","renseignement","gaz","électricité","changement","information"],
+  flow:[["Relancer avec des choix fermés","« Est-ce pour souscrire, modifier ou résilier ? »"],["Traiter « changer » à part","Le client dit vouloir changer sans dire quoi : offre, titulaire, RIB ou échéancier ?"],["Deuxième échec","Transfert conseiller avec la trace de la réponse."]],variants:[]},
+ {id:"refus",prio:0,title:"Le bot a mal compris",sub:"Le client corrige la reformulation",outcome:"Corriger la détection",
+  parts:[["Refus de reformulation",null]],
+  triggers:["non, c'est pas ça","j'ai pas compris","pas du tout","ce n'est pas ce que j'ai dit"],
+  flow:[["Compter ces cas par scénario","Avec Dydu, savoir quelle intention venait d'être proposée : c'est la mesure directe des fausses détections."],["Reprendre la main une fois","Relance par choix fermés plutôt qu'une deuxième reformulation libre."],["Transférer au second échec","Avec les deux réponses du client en trace."]],
+  variants:["Les « non » secs comptent dans Bruit : vérifier avec Dydu quelle question les précède."]},
+ {id:"bruit",prio:0,title:"Bruit, mots isolés, réponses coupées",outcome:"À analyser",sub:"Ce que le bot n'a pas pu exploiter",
+  parts:[["Hors sujet / bruit",null],["Non classé",null],["Mot isolé non reconnu",null],["Réponse tronquée",null]],
+  triggers:["non","allô","voiture","je souhaite avoir","saturation"],
+  flow:[["Réponses tronquées","Le client a été coupé avant de dire l'objet : regarder le délai de fin de parole avec Dydu."],["Mots isolés","Un seul mot, inconnu du lexique : les plus fréquents alimentent les exemples lexicaux."],["Bruit et marqueurs","Les marqueurs techniques sont déjà écartés du comptage, voir l'onglet Nettoyage."]],variants:[]}
+];
+var PRIO={1:["Priorité 1","p1"],2:["Priorité 2","p2"],3:["Priorité 3","p3"],0:["Secours","p0"]};
+var ASR=[["contraste","contrat"],["contra","contrat"],["aménagement","emménagement"],["fracture","facture"],["facteur","facture"],["chaque énergie","chèque énergie"],["check énergie","chèque énergie"],["concile","conseiller"],["résignation","résiliation"],["mentalisation","mensualisation"],["attestation de combat","attestation de contrat"],["gaff","gaz"],["daz","gaz"]];
+var MOIS=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+var MOIS_K=["janv","fevr","mars","avri","mai","juin","juil","aout","sept","octo","nove","dece"];
+var MOIS_COURT=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+var DEMO_LINES=["Facture.","Parler à un conseiller.","Je déménage.","Résiliation.","une attestation de combat.","Je n'ai plus de gaz.","Souscrire un contrat.","Contraste.","Modifier mon échéancier ?"];
+
+/* ====================================================================
+   2. OUTILS COMMUNS
+   ==================================================================== */
+var $=function(id){return document.getElementById(id);};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function fmt(n){return Number(n).toLocaleString("fr-FR");}
+function pct(n,d){return d?(100*n/d).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %":"—";}
+function pct1(n,d){return d?(100*n/d).toLocaleString("fr-FR",{minimumFractionDigits:1,maximumFractionDigits:1})+" %":"—";}
+function ptDelta(d){var r=Math.round(d*10)/10; if(r===0) return "="; return (r>0?"+":"")+r.toLocaleString("fr-FR",{minimumFractionDigits:1,maximumFractionDigits:1});}
+function strip(s){return String(s).normalize?String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase():String(s).toLowerCase();}
+/* La ponctuation devient une espace : on recolle, sinon un « Facture. » final
+   laisse une espace qui fait échouer toutes les règles ancrées en fin de chaîne. */
+function norm(s){return strip(s).replace(/[^a-z0-9' ]/g," ").replace(/\s+/g," ").trim();}
+/* ---- Masquage ----
+   Le filtre sur la colonne Type retire le contrôle des références (nom, email,
+   adresse posés par le bot). Restent les données que le client donne de lui-même
+   en parlant : on masque ici ce qui se repère de façon fiable. Un nom lâché sans
+   « Monsieur / Madame / je m'appelle » reste indétectable : c'est la limite, et
+   c'est pourquoi rien ne sort de ce poste. */
+/* Le numéro peut être transcrit en lettres : « un rue Morton » pour « 1 rue Morton ». */
+var ADDR_RE=/\b(\d{1,4}|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s?(bis|ter|quater)?\s?(rue|avenue|boulevard|impasse|chemin|passage|place|route|cours|quai|all[ée]e|lotissement|r[ée]sidence)\b(\s+(de|du|des|la|le|les|d'|l')?\s*[A-Za-zÀ-ÿ'’-]+){0,4}/gi;
+var NAME_RE=/\b(monsieur|madame|mademoiselle|mme\.?|mlle\.?)\s+((?:[A-Za-zÀ-ÿ'’-]+\s*){1,3})/gi;
+var SELF_RE=/\b(je m['’ ]?appelle|mon nom est|je suis monsieur|je suis madame)\s+((?:[A-Za-zÀ-ÿ'’-]+\s*){1,3})/gi;
+/* Mots qui ne peuvent pas être un nom de famille : on s'arrête avant,
+   sinon « Monsieur échéancier » ferait disparaître le motif. */
+var NOT_NAME=(function(){
+  var w=("facture factures facturation echeancier echeance contrat contrats gaz electricite compteur resiliation "+
+   "resilier prelevement prelevements attestation devis conseiller abonnement paiement mensualite mensualites "+
+   "mensualisation releve index demenagement souscription ouverture puissance rib justificatif coupure panne "+
+   "rappel relance impaye offre tarif prix client clientele service dossier technicien chaudiere hier aujourd "+
+   "demain qui que quoi mais donc alors est etait sont ete et en a au aux le la les un une des du de pour par "+
+   "sur dans avec je tu il elle nous vous ils elles ce cette cet mon ma mes votre vos son sa ses notre nos ici "+
+   "bonjour allo oui non merci d'accord daccord accord appelle telephone appareil svp l d n s t c j y ou ni car si comme tout tous "+
+   "toute toutes meme encore deja plus moins bien tres").split(" ");
+  var o=Object.create(null);
+  for(var i=0;i<w.length;i++) o[w[i]]=1;
+  return o;
+})();
+function cutName(all,lead,rest){
+  var tail=(rest.match(/\s*$/)||[""])[0];
+  var words=rest.trim().split(/\s+/), take=0;
+  for(var i=0;i<words.length;i++){
+    var k=strip(words[i].replace(/[^A-Za-zÀ-ÿ'’-]/g,""));
+    if(!k||NOT_NAME[k]) break;
+    take++;
+  }
+  if(!take) return all;
+  var left=words.slice(take).join(" ");
+  return "[nom]"+(left?" "+left+tail:tail);
+}
+function mask(s){
+  return String(s)
+    .replace(/\S+@\S+/g,"[email]")
+    .replace(ADDR_RE,"[adresse]")
+    .replace(SELF_RE,cutName)
+    .replace(NAME_RE,cutName)
+    .replace(/(\d[\s.]?){6,}/g,"[numéro] ")
+    .replace(/\s+/g," ").trim();
+}
+
+var COMPILED=[];
+for(var i=0;i<RULES.length;i++){COMPILED.push([RULES[i][0],RULES[i][1],new RegExp(RULES[i][2])]);}
+/* Bornes du bloc de rattrapage, pour pouvoir dire dans l'onglet Nettoyage
+   combien de réponses ont été récupérées par ces règles-là. */
+function ruleIndex(frag){
+  for(var i=0;i<RULES.length;i++) if(RULES[i][2].indexOf(frag)===0) return i;
+  return -1;
+}
+var IDX_RECOVER=ruleIndex("plus le gaz"), IDX_FLOU=ruleIndex("contrat|contr");
+function classify(n){
+  for(var i=0;i<COMPILED.length;i++){
+    if(COMPILED[i][2].test(n)) return [COMPILED[i][0],COMPILED[i][1],i];
+  }
+  if(n&&n.indexOf(" ")<0) return [MONO_FAM[0],MONO_FAM[1],-1];
+  return ["Non classé","Non classé",-1];
+}
+function isRecovered(idx){ return idx>=IDX_RECOVER&&idx<IDX_FLOU&&IDX_RECOVER>-1; }
+
+/* ---- Étage 0 : écarter ce qui n'est pas une réponse de client ----
+   Retourne {text:"…"} si la ligne est à garder, ou {drop:"marqueur"|"système"|"liste", label:"…"}.
+   Un marqueur collé à du vrai texte est retiré, le texte est conservé. */
+var USER_EXCLUDE=[];      // formulations écartées à la main, normalisées
+function cleanCell(raw){
+  var found=[], t=String(raw).replace(MARKER_RE,function(m){ found.push(m.toLowerCase()); return " "; });
+  t=t.replace(/\s+/g," ").trim();
+  if(!t) return {drop:"marqueur",label:found.length?found[0]:"#marqueur#"};
+  var n=norm(t);
+  if(!n) return {drop:"marqueur",label:found.length?found[0]:"#marqueur#"};
+  if(SYSTEM_RE.test(n)) return {drop:"système",label:t};
+  for(var i=0;i<USER_EXCLUDE.length;i++) if(USER_EXCLUDE[i]===n) return {drop:"liste",label:t};
+  return {text:t,n:n};
+}
+function markerLabel(m){ return MARKER_LABELS[m]||"Marqueur du vocal bot"; }
+function intentOf(text){ return classify(norm(text))[1]; }
+function famShort(f){return FAM[f]?FAM[f][1]:f;}
+function famGroup(f){return FAM[f]?FAM[f][0]:"vague";}
+function groupTotal(agg,g){
+  var t=0; for(var f in agg.fam){ if(FAM[f]&&FAM[f][0]===g) t+=agg.fam[f].n; } return t;
+}
+function famList(agg){
+  var a=[]; for(var f in agg.fam){ if(agg.fam[f].n>0) a.push([f,agg.fam[f]]); }
+  a.sort(function(x,y){return y[1].n-x[1].n;}); return a;
+}
+
+/* ====================================================================
+   3. LECTURE DU FICHIER
+   ==================================================================== */
+function csvGrid(text){
+  var grid=[], lines=text.split(/\r?\n/);
+  var sep = (text.indexOf(";")>-1 && text.split(";").length>text.split("\t").length) ? ";" : (text.indexOf("\t")>-1?"\t":";");
+  for(var i=0;i<lines.length;i++){
+    var line=lines[i]; if(!line) continue;
+    var cur="", inQ=false, cells=[];
+    for(var j=0;j<line.length;j++){
+      var c=line[j];
+      if(c==='"'){ if(inQ&&line[j+1]==='"'){cur+='"';j++;} else inQ=!inQ; }
+      else if(c===sep&&!inQ){ cells.push(cur.trim()); cur=""; }
+      else cur+=c;
+    }
+    cells.push(cur.trim());
+    grid.push(cells);
+  }
+  return grid;
+}
+function cellText(v){
+  if(v==null) return "";
+  if(typeof v==="object"){
+    if(v.richText){ var s=""; for(var i=0;i<v.richText.length;i++) s+=v.richText[i].text; return s; }
+    if(v.text!=null) return String(v.text);
+    if(v.result!=null) return String(v.result);
+    if(v.hyperlink&&v.text) return String(v.text);
+    return "";
+  }
+  return String(v);
+}
+/* ---- Repérage des colonnes ----
+   L'export du bot mêle les verbatims et le contrôle des références du client
+   (nom, email, adresse). On ne lit donc QUE deux colonnes : celle du verbatim
+   et celle du type. Les autres ne sont jamais extraites, pas même en mémoire. */
+var VERB_HEAD=/^(question|verbatim|texte|text|utterance|demande|phrase|reponse du client|user input)$/;
+var TYPE_HEAD=/^(type|type d'evenement|event type|nature|categorie technique)$/;
+var COL_G=6, COL_I=8;   // repli : colonnes G et I, en indices 0
+function findCols(rows){
+  for(var r=0;r<Math.min(rows.length,12);r++){
+    var row=rows[r]||[], vi=-1, ti=-1, c;
+    for(c=0;c<row.length;c++){
+      var h=strip(String(row[c]||"")).replace(/\s+/g," ").trim();
+      if(vi<0&&VERB_HEAD.test(h)) vi=c;
+      if(ti<0&&TYPE_HEAD.test(h)) ti=c;
+    }
+    if(vi>-1) return {v:vi,t:ti,header:r,vName:String(row[vi]||""),tName:ti>-1?String(row[ti]||""):"",found:true};
+  }
+  var wide=0;
+  for(var k=0;k<Math.min(rows.length,20);k++) if((rows[k]||[]).length>COL_I) wide++;
+  if(wide>=3) return {v:COL_G,t:COL_I,header:-1,vName:"colonne G",tName:"colonne I",found:false};
+  return null;
+}
+function colLetter(i){
+  var s=""; i++;
+  while(i>0){ var m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); }
+  return s;
+}
+/* Extrait les lignes utiles d'un classeur : [{v:verbatim, t:type}]. */
+function extractWorkbook(buf){
+  var wb=new ExcelJS.Workbook();
+  return wb.xlsx.load(buf).then(function(){
+    var rows=[], cols=null, total=0, flat=[];
+    wb.eachSheet(function(ws){
+      var head=[], n=0;
+      ws.eachRow({includeEmpty:false},function(row){
+        if(n<12){ head.push((row.values||[]).slice(1).map(function(x){return cellText(x);})); n++; }
+      });
+      var c=findCols(head);
+      if(!c){
+        // Pas de structure reconnue : on retombe sur l'ancien comportement,
+        // une cellule de texte = une réponse.
+        ws.eachRow({includeEmpty:false},function(row){
+          row.eachCell({includeEmpty:false},function(cell){
+            var t=cellText(cell.value).trim(); if(t) flat.push(t);
+          });
+        });
+        return;
+      }
+      if(!cols) cols=c;
+      ws.eachRow({includeEmpty:false},function(row,idx){
+        if(c.header>-1&&idx<=c.header+1) return;
+        total++;
+        var v=cellText(row.getCell(c.v+1).value).trim();
+        if(!v) return;
+        var t=c.t>-1?cellText(row.getCell(c.t+1).value).trim():"";
+        rows.push({v:v,t:t});
+      });
+    });
+    return {rows:rows,flat:flat,total:total,cols:cols};
+  });
+}
+function extractCsv(text){
+  var grid=csvGrid(text), cols=findCols(grid), rows=[], flat=[], total=0, i, j;
+  if(!cols){
+    for(i=0;i<grid.length;i++) for(j=0;j<grid[i].length;j++){ var t=String(grid[i][j]).trim(); if(t) flat.push(t); }
+    return {rows:rows,flat:flat,total:grid.length,cols:null};
+  }
+  for(i=(cols.header>-1?cols.header+1:0);i<grid.length;i++){
+    total++;
+    var v=String(grid[i][cols.v]||"").trim(); if(!v) continue;
+    rows.push({v:v,t:cols.t>-1?String(grid[i][cols.t]||"").trim():""});
+  }
+  return {rows:rows,flat:flat,total:total,cols:cols};
+}
+
+/* ====================================================================
+   4. ANALYSE
+   ==================================================================== */
+/* Dédoublonne les cellules du fichier en [{t,c}]. Le masquage des numéros et
+   des emails est fait ici : rien d'identifiant n'est écrit dans la base locale. */
+function rawFromCells(cells){
+  var seen=Object.create(null), out=[];
+  for(var i=0;i<cells.length;i++){
+    var t=mask(cells[i]); if(!t) continue;
+    if(seen[t]) seen[t].c++; else { seen[t]={t:t,c:1}; out.push(seen[t]); }
+  }
+  return out;
+}
+/* items : [{t:"texte", c:occurrences}] — un fichier donne c=1 par cellule,
+   un mois déjà enregistré donne ses verbatims dédoublonnés avec leur compte.
+   Tout est pondéré par c, pour que les deux chemins donnent le même résultat. */
+function analyse(items){
+  var fam=Object.create(null), len=Object.create(null), uniq=Object.create(null);
+  var normed=[], shortN=0, total=0, i, f;
+  var clean={dropped:0,markers:{},system:0,listed:0,recovered:0,residue:0};
+  for(i=0;i<items.length;i++){
+    var cnt=items[i].c||1;
+    var masked=mask(items[i].t); if(!masked) continue;
+    var cc=cleanCell(masked);
+    if(cc.drop){
+      clean.dropped+=cnt;
+      if(cc.drop==="marqueur"){ clean.markers[cc.label]=(clean.markers[cc.label]||0)+cnt; }
+      else if(cc.drop==="système") clean.system+=cnt;
+      else clean.listed+=cnt;
+      continue;
+    }
+    var n=cc.n, res=classify(n); f=res[0];
+    if(isRecovered(res[2])) clean.recovered+=cnt;
+    if(famGroup(f)==="vague") clean.residue+=cnt;
+    if(!fam[f]) fam[f]={n:0,subs:{},top:[],phrases:[]};
+    fam[f].n+=cnt; total+=cnt;
+    var words=n?n.split(" ").length:0;
+    if(words<=3) shortN+=cnt;
+    var b=Math.min(Math.max(words,1),8); len[b]=(len[b]||0)+cnt;
+    var key=cc.text.replace(/[\s.?!]+$/,"").trim();
+    var uk=key+"\u0000"+f;
+    if(uniq[uk]) uniq[uk].c+=cnt; else uniq[uk]={v:key,f:f,c:cnt,w:words};
+    normed.push([n,f,cnt]);
+  }
+  // sous-motifs
+  for(f in SUBS){
+    if(!fam[f]) continue;
+    for(var s=0;s<SUBS[f].length;s++){
+      var re=new RegExp(SUBS[f][s][1]), sub=0;
+      for(i=0;i<normed.length;i++) if(normed[i][1]===f&&re.test(normed[i][0])) sub+=normed[i][2];
+      if(sub) fam[f].subs[SUBS[f][s][0]]=sub;
+    }
+  }
+  // scénarios
+  var scen={};
+  for(i=0;i<SCEN.length;i++){
+    var sc=SCEN[i], v=0;
+    for(var p=0;p<sc.parts.length;p++){
+      var pf=sc.parts[p][0], pat=sc.parts[p][1];
+      if(!pat){ v+=fam[pf]?fam[pf].n:0; }
+      else { var r2=new RegExp(pat); for(var q=0;q<normed.length;q++) if(normed[q][1]===pf&&r2.test(normed[q][0])) v+=normed[q][2]; }
+    }
+    scen[sc.id]=v;
+  }
+  // mots mal transcrits
+  var asr=[];
+  for(i=0;i<ASR.length;i++){
+    var h=norm(ASR[i][0]), hit=0;
+    for(var z=0;z<normed.length;z++) if(normed[z][0].indexOf(h)>-1) hit+=normed[z][2];
+    if(hit) asr.push([ASR[i][0],ASR[i][1],hit]);
+  }
+  asr.sort(function(a,b){return b[2]-a[2];});
+  // formulations et phrases, verbatims dédoublonnés
+  var verbs=[];
+  for(var k in uniq) verbs.push(uniq[k]);
+  verbs.sort(function(a,b){return b.c-a.c;});
+  for(f in fam){
+    var tops=[], phr=[];
+    for(i=0;i<verbs.length;i++){
+      if(verbs[i].f!==f) continue;
+      if(tops.length<8) tops.push([verbs[i].v,verbs[i].c]);
+      if(phr.length<6&&verbs[i].w>=5&&verbs[i].w<=16) phr.push(verbs[i].v);
+      if(tops.length>=8&&phr.length>=6) break;
+    }
+    fam[f].top=tops; fam[f].phrases=phr;
+  }
+  return {
+    agg:{n:total,unique:verbs.length,short:total?shortN/total:0,fam:fam,len:len,asr:asr,scen:scen,clean:clean},
+    verbatims:verbs
+  };
+}
+/* Signature du nettoyage : si elle change, les mois enregistrés sont recalculés
+   pour rester comparables entre eux. */
+function cleanSignature(){ return RULES_VERSION+"|"+USER_EXCLUDE.join("~"); }
+
+/* ====================================================================
+   5. BASE LOCALE (IndexedDB) — les verbatims restent sur ce poste
+   ==================================================================== */
+var DB=null;
+function openDb(){
+  return new Promise(function(res,rej){
+    if(DB) return res(DB);
+    if(!window.indexedDB) return rej(new Error("no-idb"));
+    var r=indexedDB.open("gdb-motifs-appel",2);
+    r.onupgradeneeded=function(){
+      var d=r.result;
+      if(!d.objectStoreNames.contains("mois")) d.createObjectStore("mois",{keyPath:"key"});
+      if(!d.objectStoreNames.contains("reglages")) d.createObjectStore("reglages",{keyPath:"key"});
+    };
+    r.onsuccess=function(){ DB=r.result; res(DB); };
+    r.onerror=function(){ rej(r.error); };
+  });
+}
+function dbAll(){
+  return openDb().then(function(db){
+    return new Promise(function(res,rej){
+      var out=[], tx=db.transaction("mois","readonly").objectStore("mois").openCursor();
+      tx.onsuccess=function(e){ var c=e.target.result; if(c){ out.push(c.value); c.continue(); } else res(out); };
+      tx.onerror=function(){ rej(tx.error); };
+    });
+  });
+}
+function dbPut(rec){
+  return openDb().then(function(db){
+    return new Promise(function(res,rej){
+      var tx=db.transaction("mois","readwrite");
+      tx.objectStore("mois").put(rec);
+      tx.oncomplete=function(){res();}; tx.onerror=function(){rej(tx.error);};
+    });
+  });
+}
+function dbGetSetting(key){
+  return openDb().then(function(db){
+    return new Promise(function(res){
+      var r=db.transaction("reglages","readonly").objectStore("reglages").get(key);
+      r.onsuccess=function(){ res(r.result?r.result.value:null); };
+      r.onerror=function(){ res(null); };
+    });
+  });
+}
+function dbSetSetting(key,value){
+  return openDb().then(function(db){
+    return new Promise(function(res,rej){
+      var tx=db.transaction("reglages","readwrite");
+      tx.objectStore("reglages").put({key:key,value:value});
+      tx.oncomplete=function(){res();}; tx.onerror=function(){rej(tx.error);};
+    });
+  });
+}
+function dbDel(key){
+  return openDb().then(function(db){
+    return new Promise(function(res,rej){
+      var tx=db.transaction("mois","readwrite");
+      tx.objectStore("mois").delete(key);
+      tx.oncomplete=function(){res();}; tx.onerror=function(){rej(tx.error);};
+    });
+  });
+}
+
+/* ====================================================================
+   6. ÉTAT
+   ==================================================================== */
+var MONTHS={};        // clé -> {key,label,savedAt,source,agg,verbatims}
+var current=null;     // mois affiché
+var selected=null, activeGroup=null, prioFilter="all", pane="motifs", evoChart=null;
+var page=60, results=[];
+
+function keyLabel(k){ var p=k.split("-"); return MOIS[Number(p[1])-1]+" "+p[0]; }
+function keyFromName(name){
+  var n=strip(name), m=null, y=null, i;
+  for(i=0;i<MOIS_K.length;i++){ if(n.indexOf(MOIS_K[i])>-1){ m=i+1; break; } }
+  var my=n.match(/20(\d{2})/); if(my) y=Number("20"+my[1]);
+  var num=n.match(/(^|[^0-9])(0[1-9]|1[0-2])[-_\/.]?20(\d{2})/);
+  if(num){ if(!m) m=Number(num[2]); if(!y) y=Number("20"+num[3]); }
+  var now=new Date();
+  if(!m){ var d=new Date(now.getFullYear(),now.getMonth()-1,1); m=d.getMonth()+1; if(!y) y=d.getFullYear(); }
+  if(!y){ y=now.getFullYear(); if(m>now.getMonth()+1) y--; }
+  return String(y)+"-"+(m<10?"0":"")+m;
+}
+function sortedKeys(){ var a=[]; for(var k in MONTHS) a.push(k); a.sort(); return a; }
+function refMonth(){
+  if(!current) return null;
+  var keys=sortedKeys().filter(function(k){return k!==current.key;});
+  var before=keys.filter(function(k){return k<current.key;});
+  var k=before.length?before[before.length-1]:(keys.length?keys[keys.length-1]:null);
+  return k?MONTHS[k]:null;
+}
+
+/* ====================================================================
+   7. ANIMATION D'ÉCOUTE
+   ==================================================================== */
+var bars=[], typeTimer=null, waveTimer=null, lineIdx=0, lines=DEMO_LINES;
+(function buildWave(){
+  var w=$("wave");
+  for(var i=0;i<60;i++){ var b=document.createElement("i"); w.appendChild(b); bars.push(b); }
+})();
+function waveOn(on){
+  for(var i=0;i<bars.length;i++){
+    bars[i].style.height = on ? (4+Math.abs(Math.sin(i*0.7+Date.now()/160))*20*Math.random()).toFixed(1)+"px" : "4px";
+  }
+}
+function startTyping(src){
+  if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches){ $("typed").textContent=src[0]||""; return; }
+  lines=(src&&src.length)?src:DEMO_LINES; lineIdx=0;
+  clearTimeout(typeTimer); clearInterval(waveTimer);
+  waveTimer=setInterval(function(){ waveOn(document.hidden?false:typing); },90);
+  typeNext();
+}
+var typing=false;
+function typeNext(){
+  var txt=lines[lineIdx%lines.length], i=0; typing=true;
+  (function step(){
+    $("typed").textContent=txt.slice(0,i);
+    if(i<txt.length){ i++; typeTimer=setTimeout(step,40+Math.random()*45); }
+    else {
+      typing=false; waveOn(false);
+      typeTimer=setTimeout(function(){
+        var j=txt.length;
+        (function back(){
+          $("typed").textContent=txt.slice(0,j);
+          if(j>0){ j-=2; typeTimer=setTimeout(back,14); }
+          else { lineIdx++; typeNext(); }
+        })();
+      },1700);
+    }
+  })();
+}
+
+/* ====================================================================
+   8. RENDU
+   ==================================================================== */
+function renderMonths(){
+  var box=$("months"), keys=sortedKeys().reverse(), html='<span class="lab">Mois conservés sur ce poste</span>';
+  if(current&&!MONTHS[current.key]) keys.unshift(current.key);
+  if(!keys.length) html+='<span class="lab" style="text-transform:none;letter-spacing:0">aucun pour l\'instant</span>';
+  box.innerHTML=html;
+  keys.forEach(function(k){
+    var saved=MONTHS[k], lab=saved?saved.label:current.label;
+    var b=document.createElement("button");
+    b.type="button"; b.className="mchip"+(saved?"":" tmp");
+    b.setAttribute("aria-pressed",String(!!current&&current.key===k));
+    b.innerHTML=esc(lab)+' <span class="n">'+fmt((saved?saved.agg:current.agg).n)+"</span>";
+    b.onclick=function(){ showMonth(k); };
+    if(saved){
+      var x=document.createElement("span");
+      x.className="x"; x.textContent="×"; x.title="Retirer "+lab+" de ce poste";
+      x.onclick=function(e){
+        e.stopPropagation();
+        if(!window.confirm("Retirer "+lab+" ? Les verbatims de ce mois seront effacés de ce poste.")) return;
+        dbDel(k).then(function(){
+          delete MONTHS[k];
+          if(current&&current.key===k){ current=null; var ks=sortedKeys(); if(ks.length) showMonth(ks[ks.length-1]); else { $("report").style.display="none"; renderMonths(); } }
+          else { renderMonths(); refreshFilters(); }
+        });
+      };
+      b.appendChild(x);
+    }
+    box.appendChild(b);
+  });
+}
+function renderKpis(){
+  var a=current.agg, ref=refMonth(), fl=famList(a), first=fl[0];
+  var vague=groupTotal(a,"vague"), cons=a.fam["Demande de conseiller"]?a.fam["Demande de conseiller"].n:0;
+  var unus=vague+cons;
+  function delta(cur,prev,unit){
+    if(prev===null||prev===undefined) return "";
+    var d=cur-prev, flat=Math.abs(d)<(unit==="pt"?0.3:0.5);
+    var cls=flat?"flat":(d>0?"up":"down"), arrow=flat?"=":(d>0?"▲":"▼");
+    var v=unit==="pt"?(d>0?"+":"")+d.toLocaleString("fr-FR",{maximumFractionDigits:1})+" pt":(d>0?"+":"")+fmt(Math.round(d));
+    return '<div class="d '+cls+'">'+arrow+" "+v+" vs "+esc(ref.label)+"</div>";
+  }
+  var rFirst=ref&&ref.agg.fam[first[0]]?100*ref.agg.fam[first[0]].n/ref.agg.n:null;
+  var rUnus=ref?100*(groupTotal(ref.agg,"vague")+(ref.agg.fam["Demande de conseiller"]?ref.agg.fam["Demande de conseiller"].n:0))/ref.agg.n:null;
+  $("kpis").innerHTML=
+    '<div class="kpi"><div class="v">'+fmt(a.n)+'</div><div class="l">réponses analysées, '+fmt(a.unique)+" formulations</div>"+(ref?delta(a.n,ref.agg.n):"")+"</div>"+
+    '<div class="kpi"><div class="v">'+pct(first[1].n,a.n)+'</div><div class="l">« '+esc(famShort(first[0]))+" », premier motif</div>"+(rFirst!==null?delta(100*first[1].n/a.n,rFirst,"pt"):"")+"</div>"+
+    '<div class="kpi"><div class="v">'+Math.round(a.short*100)+' %</div><div class="l">des réponses en trois mots ou moins</div>'+(ref?delta(a.short*100,ref.agg.short*100,"pt"):"")+"</div>"+
+    '<div class="kpi alt"><div class="v">'+pct(unus,a.n)+'</div><div class="l">non exploitables : flou, bruit, incompris ou conseiller sans motif</div>'+(rUnus!==null?delta(100*unus/a.n,rUnus,"pt"):"")+"</div>";
+  // Rappel du nettoyage : ces lignes ne sont pas dans le dénominateur ci-dessus.
+  var cl=a.clean, note=$("cleannote");
+  if(!cl||!cl.dropped){ note.innerHTML=""; return; }
+  var top=null;
+  for(var m in cl.markers) if(!top||cl.markers[m]>cl.markers[top]) top=m;
+  note.innerHTML=fmt(cl.dropped)+" ligne"+(cl.dropped>1?"s":"")+" écartée"+(cl.dropped>1?"s":"")+" du comptage"+
+    (top?", dont <b>"+esc(top)+"</b> "+fmt(cl.markers[top])+" fois ("+esc(markerLabel(top).toLowerCase())+")":"")+
+    ' · <button class="link-btn" id="gonettoyage" type="button">voir le détail</button>';
+  $("gonettoyage").onclick=function(){ pane="nettoyage"; renderSubnav(); showPane(); };
+}
+function renderSubnav(){
+  var tabs=[["motifs","Motifs"],["evolution","Évolution"],["scenarios","Scénarios"],["ecoute","Qualité d'écoute"],["nettoyage","Nettoyage"],["verbatims","Verbatims"]];
+  var nav=$("subnav"); nav.innerHTML="";
+  tabs.forEach(function(t){
+    if(t[0]==="evolution"&&!refMonth()) return;
+    var b=document.createElement("button");
+    b.type="button"; b.textContent=t[1]; b.setAttribute("role","tab");
+    b.setAttribute("aria-selected",String(pane===t[0]));
+    b.onclick=function(){ pane=t[0]; renderSubnav(); showPane(); };
+    nav.appendChild(b);
+  });
+}
+function showPane(){
+  var ids=["motifs","evolution","scenarios","ecoute","nettoyage","verbatims"];
+  ids.forEach(function(id){ var el=$("pane-"+id); if(el) el.className="pane"+(pane===id?" on":""); });
+  if(pane==="evolution") drawEvoChart();
+}
+function renderMotifs(){
+  var a=current.agg, fl=famList(a), i;
+  if(!selected||!a.fam[selected]) selected=fl[0][0];
+  var legend=$("legend"); legend.innerHTML="";
+  Object.keys(GROUPS).forEach(function(k){
+    var tot=groupTotal(a,k), b=document.createElement("button");
+    b.type="button"; b.setAttribute("aria-pressed",String(activeGroup===k));
+    b.innerHTML='<span class="dot" style="background:'+GROUPS[k].color+'"></span>'+GROUPS[k].label+" <b>"+pct(tot,a.n)+"</b>";
+    b.onclick=function(){ activeGroup=(activeGroup===k?null:k); renderMotifs(); };
+    legend.appendChild(b);
+  });
+  var sp=$("spectrum"), rk=$("rank"); sp.innerHTML=""; rk.innerHTML="";
+  fl.forEach(function(e){
+    var f=e[0], d=e[1], g=famGroup(f);
+    var s=document.createElement("button");
+    s.type="button"; s.style.flex=d.n; s.style.background=GROUPS[g].color;
+    s.title=famShort(f)+" : "+fmt(d.n)+" ("+pct(d.n,a.n)+")";
+    s.setAttribute("aria-label",s.title);
+    if(d.n/a.n>0.05) s.innerHTML="<span>"+esc(famShort(f))+"</span>";
+    if(activeGroup&&g!==activeGroup) s.className="dim";
+    if(f===selected) s.className=(s.className?s.className+" ":"")+"sel";
+    s.onclick=function(){ selected=f; renderMotifs(); };
+    sp.appendChild(s);
+    var li=document.createElement("li");
+    if(activeGroup&&g!==activeGroup) li.className="hide";
+    var b=document.createElement("button");
+    b.type="button"; if(f===selected) b.className="sel";
+    b.innerHTML='<span class="nm">'+esc(famShort(f))+'</span><span class="vl">'+fmt(d.n)+" · "+pct(d.n,a.n)+'</span><span class="bar"><i style="background:'+GROUPS[g].color+'"></i></span>';
+    b.onclick=function(){ selected=f; renderMotifs(); };
+    li.appendChild(b); rk.appendChild(li);
+  });
+  if(activeGroup&&famGroup(selected)!==activeGroup){
+    for(i=0;i<fl.length;i++){ if(famGroup(fl[i][0])===activeGroup){ selected=fl[i][0]; return renderMotifs(); } }
+  }
+  window.setTimeout(function(){
+    var bs=rk.querySelectorAll(".bar i"), max=fl[0][1].n;
+    for(var j=0;j<bs.length;j++){
+      var f2=fl[j]; if(!f2) break;
+      bs[j].style.width=(100*f2[1].n/max)+"%";
+    }
+  },20);
+  renderDetail();
+}
+function renderDetail(){
+  var a=current.agg, f=selected, d=a.fam[f], g=famGroup(f), ref=refMonth();
+  var prev=ref&&ref.agg.fam[f]?ref.agg.fam[f].n:null;
+  var subs=[]; for(var k in d.subs) subs.push([k,d.subs[k]]);
+  subs.sort(function(x,y){return y[1]-x[1];});
+  var max=1; subs.forEach(function(s){ if(s[1]>max) max=s[1]; });
+  var h='<div class="tag"><span class="dot" style="background:'+GROUPS[g].color+'"></span>'+GROUPS[g].label+"</div>"+
+    "<h3>"+esc(famShort(f))+"</h3>"+
+    '<div class="big">'+fmt(d.n)+"<small>"+pct(d.n,a.n)+" des réponses</small></div>";
+  if(prev!==null){
+    var dd=100*d.n/a.n-100*prev/ref.agg.n;
+    h+='<div class="fineprint" style="margin-top:8px">'+esc(ref.label)+" : "+fmt(prev)+" ("+pct(prev,ref.agg.n)+") · "+(dd>0?"+":"")+dd.toLocaleString("fr-FR",{maximumFractionDigits:1})+" pt</div>";
+  }
+  if(subs.length){
+    h+="<h4>Ce que ça recouvre</h4>";
+    subs.forEach(function(s){
+      h+='<div class="srow"><span>'+esc(s[0])+'</span><span class="tr"><i data-w="'+(100*s[1]/max)+'" style="background:'+GROUPS[g].color+'"></i></span><b>'+fmt(s[1])+"</b></div>";
+    });
+  }
+  h+="<h4>Formulations les plus fréquentes</h4><div class=\"tokens\">";
+  d.top.forEach(function(t){ h+="<span>"+esc(t[0])+"<em>"+fmt(t[1])+"</em></span>"; });
+  h+="</div>";
+  if(d.phrases.length){
+    h+='<h4>Quelques phrases entières</h4><ul class="quotes">';
+    d.phrases.slice(0,5).forEach(function(p){ h+="<li>"+esc(p)+"</li>"; });
+    h+="</ul>";
+  }
+  h+='<h4>Pour Dydu</h4><button class="inline-btn" id="toverb">Voir ces '+fmt(d.n)+" verbatims</button>";
+  if(subs.length) h+='<div class="fineprint">Les sous-motifs peuvent se recouper ou ne pas couvrir toute la famille.</div>';
+  $("detail").innerHTML=h;
+  window.setTimeout(function(){
+    var el=$("detail").querySelectorAll(".tr i");
+    for(var i=0;i<el.length;i++) el[i].style.width=el[i].getAttribute("data-w")+"%";
+  },20);
+  $("toverb").onclick=function(){
+    pane="verbatims"; renderSubnav(); showPane();
+    $("q").value=""; $("multi").checked=false; $("qf").value=f; $("qm").value=current.key;
+    runSearch(true);
+    $("pane-verbatims").scrollIntoView({block:"start"});
+  };
+}
+function renderEvolution(){
+  var a=current.agg, ref=refMonth();
+  if(!ref){ $("evo-body").innerHTML=""; return; }
+  $("evo-lead").textContent="Comparaison avec "+ref.label+". Les écarts sont en points de pourcentage : c'est la part de chaque motif qui compte, pas le volume brut, car le nombre d'appels varie d'un mois à l'autre.";
+  var rows=famList(a).map(function(e){
+    var p=ref.agg.fam[e[0]]?ref.agg.fam[e[0]].n:0;
+    return {f:e[0],n:e[1].n,share:100*e[1].n/a.n,pn:p,pshare:100*p/ref.agg.n};
+  });
+  var movers=rows.slice().sort(function(x,y){return Math.abs(y.share-y.pshare)-Math.abs(x.share-x.pshare);}).slice(0,3);
+  var keys=sortedKeys(); if(keys.indexOf(current.key)<0) keys.push(current.key);
+  keys=keys.slice(-5);
+  var h='<div class="chartbox"><canvas id="evocanvas"></canvas></div><div class="movers">';
+  movers.forEach(function(m){
+    var d=m.share-m.pshare, flat=Math.abs(d)<0.3, cls=flat?"flat":(d>0?"up":"down");
+    h+='<div class="mover"><div class="t">'+esc(famShort(m.f))+'</div><div class="d '+cls+'">'+ptDelta(d)+' pt</div><div class="s">'+pct(m.pn,ref.agg.n)+" en "+esc(ref.label)+", "+pct(m.n,a.n)+" ce mois-ci.</div></div>";
+  });
+  h+='</div><table class="tbl"><thead><tr><th>Motif</th>';
+  keys.forEach(function(k){ h+='<th style="text-align:right">'+esc(k===current.key?current.label:MONTHS[k].label)+"</th>"; });
+  h+='<th style="text-align:right">Écart (pt)</th></tr></thead><tbody>';
+  rows.forEach(function(r){
+    h+="<tr><td><b>"+esc(famShort(r.f))+"</b></td>";
+    keys.forEach(function(k){
+      var agg=(k===current.key)?a:MONTHS[k].agg;
+      var v=agg.fam[r.f]?agg.fam[r.f].n:0;
+      h+='<td style="text-align:right;font-family:var(--mono);font-size:12px">'+pct1(v,agg.n)+"</td>";
+    });
+    var d=r.share-r.pshare, flat=Math.abs(d)<0.3, cls=flat?"flat":(d>0?"up":"down");
+    h+='<td style="text-align:right;font-family:var(--mono);font-size:12px" class="'+cls+'"><b>'+ptDelta(d)+"</b></td></tr>";
+  });
+  h+="</tbody></table>";
+  $("evo-body").innerHTML=h;
+}
+function drawEvoChart(){
+  var cv=$("evocanvas"); if(!cv||!window.Chart) return;
+  if(evoChart){ evoChart.destroy(); evoChart=null; }
+  var a=current.agg;
+  var keys=sortedKeys(); if(keys.indexOf(current.key)<0) keys.push(current.key);
+  keys.sort(); keys=keys.slice(-6);
+  var top=famList(a).slice(0,5);
+  var PAL=["#0B3A67","#EF7D00","#2C6DA3","#F5A623","#6FA8D6"];
+  var ds=top.map(function(e,i){
+    return {
+      label:famShort(e[0]),
+      data:keys.map(function(k){
+        var agg=(k===current.key)?a:(MONTHS[k]?MONTHS[k].agg:null);
+        if(!agg) return null;
+        return agg.fam[e[0]]?Math.round(1000*agg.fam[e[0]].n/agg.n)/10:0;
+      }),
+      borderColor:PAL[i%PAL.length], backgroundColor:PAL[i%PAL.length],
+      tension:.25, borderWidth:2, pointRadius:3
+    };
+  });
+  evoChart=new Chart(cv.getContext("2d"),{
+    type:"line",
+    data:{labels:keys.map(function(k){ return k===current.key?current.label:MONTHS[k].label; }),datasets:ds},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:"bottom",labels:{boxWidth:12,font:{size:11}}},
+        tooltip:{callbacks:{label:function(c){return c.dataset.label+" : "+String(c.parsed.y).replace(".",",")+" %";}}}},
+      scales:{y:{beginAtZero:true,ticks:{callback:function(v){return v+" %";},font:{size:11}},title:{display:true,text:"part des réponses"}},
+              x:{ticks:{font:{size:11}}}}}
+  });
+}
+function renderScen(){
+  var a=current.agg, fl=$("filters");
+  if(!fl.children.length){
+    [["all","Tous"],["1","Priorité 1"],["2","Priorité 2"],["3","Priorité 3"],["0","Secours"]].forEach(function(t){
+      var b=document.createElement("button");
+      b.type="button"; b.textContent=t[1]; b.setAttribute("data-k",t[0]);
+      b.setAttribute("aria-pressed",String(t[0]==="all"));
+      b.onclick=function(){
+        prioFilter=t[0];
+        var bs=fl.querySelectorAll("button");
+        for(var i=0;i<bs.length;i++) bs[i].setAttribute("aria-pressed",String(bs[i].getAttribute("data-k")===t[0]));
+        renderScen();
+      };
+      fl.appendChild(b);
+    });
+  }
+  var list=$("scenlist"), open={};
+  var opened=list.querySelectorAll(".scen.open");
+  for(var i=0;i<opened.length;i++) open[opened[i].id]=true;
+  list.innerHTML="";
+  var items=SCEN.filter(function(s){ return prioFilter==="all"||String(s.prio)===prioFilter; })
+    .map(function(s){ return [s,(a.scen&&a.scen[s.id])||0]; })
+    .sort(function(x,y){ return x[0].prio===y[0].prio?y[1]-x[1]:((x[0].prio||9)-(y[0].prio||9)); });
+  items.forEach(function(it){
+    var s=it[0], vol=it[1];
+    var el=document.createElement("article");
+    el.className="scen"+(open["scen-"+s.id]?" open":""); el.id="scen-"+s.id;
+    var body='<div class="body"><div><h5>Ce que disent les clients</h5><div class="tokens">';
+    s.triggers.forEach(function(t){ body+='<span style="font-style:italic">'+esc(t)+"</span>"; });
+    body+='</div><h5>Issue visée</h5><span class="outcome">'+esc(s.outcome)+"</span>";
+    if(s.variants.length){
+      body+='<h5>Variantes à prévoir</h5><ul class="quotes">';
+      s.variants.forEach(function(v){ body+='<li style="font-style:normal;font-size:.88rem">'+esc(v)+"</li>"; });
+      body+="</ul>";
+    }
+    body+='</div><div><h5>Parcours du bot</h5><ol class="flow">';
+    s.flow.forEach(function(f){ body+="<li><b>"+esc(f[0])+"</b>"+(f[1]?"<span>"+esc(f[1])+"</span>":"")+"</li>"; });
+    body+="</ol>"+(s.danger?'<div class="danger">'+esc(s.danger)+"</div>":"")+"</div></div>";
+    el.innerHTML='<button type="button" aria-expanded="'+(open["scen-"+s.id]?"true":"false")+'">'+
+      '<span class="prio '+PRIO[s.prio][1]+'">'+PRIO[s.prio][0]+"</span>"+
+      '<span><span class="t">'+esc(s.title)+'</span><span class="s">'+esc(s.sub)+"</span></span>"+
+      '<span class="vol">'+fmt(vol)+"<small>réponses</small></span></button>"+body;
+    var btn=el.querySelector("button");
+    btn.onclick=function(){
+      var o=el.className.indexOf("open")>-1;
+      el.className="scen"+(o?"":" open"); btn.setAttribute("aria-expanded",String(!o));
+    };
+    list.appendChild(el);
+  });
+}
+function renderEcoute(){
+  var a=current.agg, i;
+  var hist=$("hist"); hist.innerHTML="";
+  var vals=[], hmax=1;
+  for(i=1;i<=8;i++){ var v=a.len[i]||0; vals.push(v); if(v>hmax) hmax=v; }
+  vals.forEach(function(v,idx){
+    var d=document.createElement("div");
+    d.innerHTML="<em>"+Math.round(100*v/a.n)+"%</em><i class=\""+(idx<3?"s":"")+"\" data-h=\""+(100*v/hmax)+"\"></i><small>"+(idx===7?"8+":idx+1)+"</small>";
+    hist.appendChild(d);
+  });
+  window.setTimeout(function(){
+    var el=hist.querySelectorAll("i");
+    for(var j=0;j<el.length;j++) el[j].style.height=el[j].getAttribute("data-h")+"%";
+  },20);
+  var vague=groupTotal(a,"vague"), cons=a.fam["Demande de conseiller"]?a.fam["Demande de conseiller"].n:0;
+  var nx=Math.round(100*vague/a.n), nc=Math.round(100*cons/a.n);
+  var u=$("units"); u.innerHTML="";
+  u.setAttribute("role","img");
+  u.setAttribute("aria-label",(100-nx-nc)+" réponses identifiables, "+nc+" conseiller sans motif, "+nx+" floues ou incomprises sur 100");
+  for(i=0;i<100;i++){
+    var b=document.createElement("i");
+    if(i>=100-nx) b.className="x"; else if(i>=100-nx-nc) b.className="c";
+    u.appendChild(b);
+  }
+  var asr=$("asr");
+  if(!a.asr.length){ asr.innerHTML='<li style="display:block;color:var(--slate)">Aucun des mots déformés connus n\'apparaît ce mois-ci.</li>'; }
+  else {
+    var h="";
+    a.asr.forEach(function(e){
+      h+='<li><span class="h">'+esc(e[0])+'</span><span class="ar">›</span><span class="m">'+esc(e[1])+'</span><span class="c">'+fmt(e[2])+"</span></li>";
+    });
+    asr.innerHTML=h;
+  }
+}
+
+/* ---- onglet Nettoyage ---- */
+var RESIDUE_FAMS=["Refus de reformulation","Réponse tronquée","Mot isolé non reconnu","Changement (flou)","Non classé"];
+var RESIDUE_FIX={
+  "Refus de reformulation":"Le bot avait proposé une intention, le client dit que c'est faux. C'est la mesure directe des fausses détections : à croiser avec Dydu pour savoir quel scénario était proposé.",
+  "Réponse tronquée":"Le client a été coupé avant de dire l'objet de son appel. Correctif côté Dydu : allonger le délai de fin de parole.",
+  "Mot isolé non reconnu":"Un seul mot, absent du lexique. Les plus fréquents sont les meilleurs candidats à ajouter en exemples lexicaux.",
+  "Changement (flou)":"Le client veut « changer » sans dire quoi. Correctif : une relance par choix fermés (offre, titulaire, RIB, échéancier).",
+  "Non classé":"Une phrase sans aucun mot-clé reconnu. C'est le vrai reste : à lire à la main pour en tirer de nouvelles règles."
+};
+function renderClean(){
+  var a=current.agg, c=a.clean||{dropped:0,markers:{},system:0,listed:0,recovered:0};
+  var totalLignes=a.n+c.dropped, i, h="";
+  var marks=[]; for(var m in c.markers) marks.push([m,c.markers[m]]);
+  marks.sort(function(x,y){return y[1]-x[1];});
+
+  h+='<div class="movers">'+
+    '<div class="mover"><div class="t">Écartées du comptage</div><div class="d">'+fmt(c.dropped)+'</div><div class="s">'+
+      (c.dropped?pct(c.dropped,totalLignes)+" des lignes du fichier — marqueurs du bot, messages du serveur vocal, exclusions manuelles.":"Aucun marqueur technique dans ce fichier.")+'</div></div>'+
+    '<div class="mover"><div class="t">Rattrapées par les règles</div><div class="d">'+fmt(c.recovered)+'</div><div class="s">'+
+      (c.recovered?"réponses qui tombaient en « non compris » et qui ont retrouvé leur motif.":"aucune règle de rattrapage n'a servi ce mois-ci.")+'</div></div>'+
+    '<div class="mover"><div class="t">Reste à reformuler</div><div class="d">'+pct(c.residue||0,a.n)+'</div><div class="s">'+
+      fmt(c.residue||0)+" réponses sur "+fmt(a.n)+" que le bot ne peut pas exploiter en l'état.</div></div></div>";
+
+  h+='<h4 style="margin:26px 0 8px">Étage 1 — lignes écartées</h4>';
+  if(!c.dropped){
+    h+='<p class="drop-hint">Rien à écarter ce mois-ci. Tout jeton de la forme <code>#…#</code> est reconnu automatiquement, y compris un marqueur Dydu que l\'outil n\'a jamais vu.</p>';
+  } else {
+    h+='<table class="tbl"><thead><tr><th>Ligne écartée</th><th>Ce que c\'est</th><th style="text-align:right">Occurrences</th></tr></thead><tbody>';
+    for(i=0;i<marks.length;i++){
+      h+="<tr><td><b>"+esc(marks[i][0])+"</b></td><td>"+esc(markerLabel(marks[i][0]))+'</td><td style="text-align:right;font-family:var(--mono);font-size:12px">'+fmt(marks[i][1])+"</td></tr>";
+    }
+    if(c.system) h+='<tr><td><b>Messages du serveur vocal</b></td><td>Annonces captées par la transcription, pas des paroles de client</td><td style="text-align:right;font-family:var(--mono);font-size:12px">'+fmt(c.system)+"</td></tr>";
+    if(c.listed) h+='<tr><td><b>Exclusions manuelles</b></td><td>Formulations que vous avez écartées vous-même</td><td style="text-align:right;font-family:var(--mono);font-size:12px">'+fmt(c.listed)+"</td></tr>";
+    h+="</tbody></table>";
+    h+='<p class="fineprint">Ces lignes sortent du dénominateur : les pourcentages de tous les autres onglets portent sur les '+fmt(a.n)+" réponses réellement prononcées. Un marqueur collé à une vraie phrase est retiré, la phrase est conservée.</p>";
+  }
+
+  h+='<h4 style="margin:26px 0 8px">Étage 2 — ce qui résiste, par type d\'échec</h4>';
+  h+='<table class="tbl"><thead><tr><th>Type</th><th style="text-align:right;white-space:nowrap">Réponses</th><th style="text-align:right;white-space:nowrap">Part</th><th>Correctif</th></tr></thead><tbody>';
+  for(i=0;i<RESIDUE_FAMS.length;i++){
+    var f=RESIDUE_FAMS[i], n=a.fam[f]?a.fam[f].n:0;
+    if(!n) continue;
+    h+="<tr><td><b>"+esc(famShort(f))+'</b></td><td style="text-align:right;font-family:var(--mono);font-size:12px;white-space:nowrap">'+fmt(n)+
+       '</td><td style="text-align:right;font-family:var(--mono);font-size:12px;white-space:nowrap">'+pct(n,a.n)+'</td><td style="font-size:.88rem;color:var(--slate)">'+esc(RESIDUE_FIX[f])+"</td></tr>";
+  }
+  h+="</tbody></table>";
+
+  h+='<h4 style="margin:26px 0 8px">Étage 3 — les formulations encore non comprises</h4>'+
+     '<p class="drop-hint">Les plus fréquentes du mois affiché. « Écarter » retire la formulation du comptage de tous les mois, de façon réversible.</p>'+
+     '<ul class="vlist" id="clean-list"></ul>';
+
+  h+='<h4 style="margin:26px 0 8px">Vos exclusions</h4><div id="excl-box"></div>';
+  $("clean-body").innerHTML=h;
+  renderResidueList(); renderExclusions();
+}
+function renderResidueList(){
+  var box=$("clean-list"); if(!box) return;
+  var list=(current.verbatims||[]).filter(function(v){ return v.f==="Non classé"||v.f===MONO_FAM[0]; }).slice(0,40);
+  if(!list.length){ box.innerHTML='<li><span class="empty">Plus rien d\'incompris sur ce mois.</span></li>'; return; }
+  box.innerHTML="";
+  list.forEach(function(v){
+    var li=document.createElement("li");
+    li.innerHTML='<span class="v">'+esc(v.v)+'</span><span class="f">'+esc(famShort(v.f))+'</span><span class="c">'+fmt(v.c)+"</span>";
+    var b=document.createElement("button");
+    b.type="button"; b.className="inline-btn"; b.textContent="Écarter";
+    b.onclick=function(){ addExclusion(v.v); };
+    li.appendChild(b);
+    li.style.gridTemplateColumns="1fr auto auto auto";
+    box.appendChild(li);
+  });
+}
+function renderExclusions(){
+  var box=$("excl-box"); if(!box) return;
+  if(!USER_EXCLUDE.length){
+    box.innerHTML='<p class="drop-hint">Aucune exclusion manuelle. Les marqueurs <code>#…#</code> et les messages du serveur vocal sont déjà écartés sans rien configurer.</p>';
+    return;
+  }
+  box.innerHTML='<div class="breakdown" id="excl-chips"></div>'+
+    '<p class="fineprint">Retirer une exclusion la remet dans le comptage de tous les mois.</p>';
+  var chips=$("excl-chips");
+  USER_EXCLUDE.forEach(function(n){
+    var s=document.createElement("span");
+    s.textContent=n+" ";
+    var x=document.createElement("button");
+    x.type="button"; x.className="inline-btn"; x.textContent="×";
+    x.style.padding="0 6px"; x.style.marginLeft="6px";
+    x.title="Remettre « "+n+" » dans le comptage";
+    x.onclick=function(){ removeExclusion(n); };
+    s.appendChild(x);
+    chips.appendChild(s);
+  });
+}
+function saveExclusions(){
+  dbSetSetting("exclusions",USER_EXCLUDE).catch(function(){});
+  reanalyseAll(function(){
+    if(MONTHS[current.key]) current=MONTHS[current.key];
+    else { var r=analyse(current.raw||[]); current.agg=r.agg; current.verbatims=r.verbatims; current.sig=cleanSignature(); }
+    renderAll(); pane="nettoyage"; renderSubnav(); showPane();
+  });
+}
+function addExclusion(text){
+  var n=norm(text); if(!n||USER_EXCLUDE.indexOf(n)>-1) return;
+  USER_EXCLUDE.push(n); saveExclusions();
+}
+function removeExclusion(n){
+  var i=USER_EXCLUDE.indexOf(n); if(i<0) return;
+  USER_EXCLUDE.splice(i,1); saveExclusions();
+}
+
+/* ---- moteur de recherche des verbatims ---- */
+function refreshFilters(){
+  var qf=$("qf"), qm=$("qm"), keepF=qf.value, keepM=qm.value, i;
+  var fams={}, keys=sortedKeys();
+  if(current&&!MONTHS[current.key]) keys.push(current.key);
+  keys.forEach(function(k){
+    var src=MONTHS[k]||current;
+    for(var f in src.agg.fam) if(src.agg.fam[f].n) fams[f]=(fams[f]||0)+src.agg.fam[f].n;
+  });
+  var fl=Object.keys(fams).sort(function(x,y){return fams[y]-fams[x];});
+  qf.innerHTML='<option value="">tous les motifs</option>';
+  fl.forEach(function(f){
+    var o=document.createElement("option"); o.value=f; o.textContent=famShort(f); qf.appendChild(o);
+  });
+  qf.value=keepF||"";
+  qm.innerHTML='<option value="">tous les mois conservés</option>';
+  keys.slice().reverse().forEach(function(k){
+    var o=document.createElement("option"); o.value=k;
+    o.textContent=(MONTHS[k]?MONTHS[k].label:current.label); qm.appendChild(o);
+  });
+  qm.value=keepM||(current?current.key:"");
+}
+function searchPool(){
+  // Une même formulation revenant sur plusieurs mois est fusionnée :
+  // une ligne par verbatim, avec le détail par mois.
+  var byKey=Object.create(null), pool=[], keys=sortedKeys();
+  if(current&&!MONTHS[current.key]) keys.push(current.key);
+  var want=$("qm").value;
+  keys.forEach(function(k){
+    if(want&&k!==want) return;
+    var src=MONTHS[k]||current, lab=src.label;
+    (src.verbatims||[]).forEach(function(v){
+      var id=v.v+"\u0000"+v.f, e=byKey[id];
+      if(!e){ e=byKey[id]={v:v.v,f:v.f,c:0,k:strip(v.v),months:[],detail:{}}; pool.push(e); }
+      e.c+=v.c;
+      if(e.detail[lab]===undefined){ e.months.push(lab); e.detail[lab]=0; }
+      e.detail[lab]+=v.c;
+    });
+  });
+  return pool;
+}
+function monthsLabel(r){
+  if(r.months.length===1) return r.months[0];
+  return r.months.length+" mois";
+}
+function monthsDetail(r){
+  return r.months.map(function(m){ return m+" : "+fmt(r.detail[m]); }).join(", ");
+}
+function runSearch(reset){
+  if(!current) return;
+  if(reset) page=60;
+  var raw=$("q").value.trim(), fam=$("qf").value, multi=$("multi").checked;
+  var terms=[];
+  if(raw){
+    if(multi) terms=raw.split(",").map(function(t){return strip(t.trim());}).filter(function(t){return t;});
+    else terms=[strip(raw)];
+  }
+  var pool=searchPool();
+  results=pool.filter(function(r){
+    if(fam&&r.f!==fam) return false;
+    if(!terms.length) return true;
+    for(var i=0;i<terms.length;i++) if(r.k.indexOf(terms[i])>-1) return true;
+    return false;
+  });
+  results.sort(function(a,b){return b.c-a.c;});
+  var occ=0, byFam={}, byMonth={};
+  results.forEach(function(r){
+    occ+=r.c;
+    byFam[r.f]=(byFam[r.f]||0)+r.c;
+    r.months.forEach(function(m){ byMonth[m]=(byMonth[m]||0)+r.detail[m]; });
+  });
+  var poolOcc=0; pool.forEach(function(r){poolOcc+=r.c;});
+  $("scount").innerHTML="<span><b>"+fmt(results.length)+"</b> formulations</span><span><b>"+fmt(occ)+"</b> réponses"+
+    (terms.length?" · "+pct(occ,poolOcc)+" du périmètre":"")+"</span>"+
+    (terms.length?"<span>"+(multi?"au moins un des "+terms.length+" mots-clés":"contient « "+esc(raw)+" »")+"</span>":"");
+  var bd=$("breakdown"), bh="";
+  if(terms.length){
+    var fams=Object.keys(byFam).sort(function(a,b){return byFam[b]-byFam[a];}).slice(0,6);
+    fams.forEach(function(f){
+      bh+='<span><span class="dot" style="background:'+GROUPS[famGroup(f)].color+';margin-right:5px"></span>'+esc(famShort(f))+" "+fmt(byFam[f])+"</span>";
+    });
+    if(!$("qm").value&&Object.keys(byMonth).length>1){
+      Object.keys(byMonth).forEach(function(m){ bh+="<span>"+esc(m)+" : "+fmt(byMonth[m])+"</span>"; });
+    }
+  }
+  bd.innerHTML=bh;
+  var list=$("vlist"), html="";
+  if(!results.length){
+    html='<li><span class="empty">Aucun verbatim ne contient ce mot. Essayez une forme plus courte, par exemple « résil » ou « factur ».</span></li>';
+  } else {
+    var showMonth=!$("qm").value&&sortedKeys().length>1;
+    results.slice(0,page).forEach(function(r){
+      html+='<li><span class="v">'+highlight(r.v,terms)+'</span><span class="f" title="'+esc(monthsDetail(r))+'"><span class="dot" style="background:'+GROUPS[famGroup(r.f)].color+'"></span>'+
+        esc(famShort(r.f))+(showMonth?" · "+esc(monthsLabel(r)):"")+'</span><span class="c">'+fmt(r.c)+"</span></li>";
+    });
+  }
+  list.innerHTML=html;
+  $("more").style.display=results.length>page?"block":"none";
+}
+function highlight(v,terms){
+  if(!terms||!terms.length) return esc(v);
+  var k=strip(v), best=-1, len=0;
+  for(var i=0;i<terms.length;i++){
+    var p=k.indexOf(terms[i]);
+    if(p>-1&&(best<0||p<best)){ best=p; len=terms[i].length; }
+  }
+  if(best<0) return esc(v);
+  return esc(v.slice(0,best))+"<mark>"+esc(v.slice(best,best+len))+"</mark>"+esc(v.slice(best+len));
+}
+function exportCsv(){
+  var rows=[["verbatim","occurrences","mois","famille","intention"]];
+  results.forEach(function(r){ rows.push([r.v,r.c,monthsDetail(r),r.f,intentOf(r.v)]); });
+  var csv="﻿"+rows.map(function(r){
+    return r.map(function(c){ return '"'+String(c).replace(/"/g,'""')+'"'; }).join(";");
+  }).join("\r\n");
+  var blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="verbatims-"+($("qm").value||"tous-les-mois")+".csv";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+}
+
+/* ====================================================================
+   9. ORCHESTRATION
+   ==================================================================== */
+function renderAll(){
+  $("report").style.display="";
+  renderMonths(); renderKpis(); renderSubnav(); showPane();
+  renderMotifs(); renderEvolution(); renderScen(); renderEcoute(); renderClean();
+  refreshFilters(); runSearch(true);
+  var src=[];
+  (current.verbatims||[]).forEach(function(v){ if(src.length<9&&v.w>=2&&v.w<=9) src.push(v.v); });
+  startTyping(src.length?src:DEMO_LINES);
+}
+function showMonth(k){
+  if(MONTHS[k]) current=MONTHS[k];
+  else if(!current||current.key!==k) return;
+  selected=null; activeGroup=null;
+  renderAll();
+}
+function msg(kind,html){
+  var d=document.createElement("div");
+  d.className="notice "+kind; d.innerHTML=html;
+  $("messages").appendChild(d);
+}
+function progress(p,txt){
+  $("progress").style.display=p===null?"none":"";
+  if(p!==null){ $("fill").style.width=p+"%"; $("pstatus").textContent=txt||""; }
+}
+/* ---- Lecture : on peut déposer les 8 exports du mois d'un coup ---- */
+var PENDING=null;
+function readOne(file){
+  return new Promise(function(res,rej){
+    var isCsv=/\.csv$/i.test(file.name), r=new FileReader();
+    r.onerror=function(){ rej(new Error("fichier illisible")); };
+    r.onload=function(){
+      try{
+        if(isCsv) res(extractCsv(String(r.result)));
+        else extractWorkbook(r.result).then(res,rej);
+      }catch(e){ rej(e); }
+    };
+    if(isCsv) r.readAsText(file,"utf-8"); else r.readAsArrayBuffer(file);
+  });
+}
+function handleFiles(list){
+  var files=[]; for(var i=0;i<list.length;i++) files.push(list[i]);
+  if(!files.length) return;
+  $("messages").innerHTML=""; $("prep").style.display="none";
+  PENDING={rows:[],flat:[],total:0,cols:null,names:[],failed:[]};
+  var done=0;
+  function step(){
+    if(done>=files.length) return finishRead();
+    var f=files[done];
+    progress(Math.round(5+80*done/files.length),"Lecture de "+f.name+" ("+(done+1)+"/"+files.length+")…");
+    readOne(f).then(function(r){
+      PENDING.names.push(f.name);
+      PENDING.total+=r.total;
+      if(r.cols&&!PENDING.cols) PENDING.cols=r.cols;
+      for(var k=0;k<r.rows.length;k++) PENDING.rows.push(r.rows[k]);
+      for(var j=0;j<r.flat.length;j++) PENDING.flat.push(r.flat[j]);
+    }).catch(function(e){
+      PENDING.failed.push(f.name+" ("+(e&&e.message?e.message:"illisible")+")");
+    }).then(function(){ done++; setTimeout(step,0); });
+  }
+  step();
+}
+function finishRead(){
+  progress(null);
+  var P=PENDING;
+  if(P.failed.length) msg("err","<b>"+(P.failed.length>1?"Fichiers illisibles":"Fichier illisible")+" :</b> "+esc(P.failed.join(", "))+". Formats acceptés : .xlsx, .xlsm et .csv.");
+  if(!P.rows.length&&!P.flat.length){
+    if(!P.failed.length) msg("err","<b>Aucune donnée exploitable.</b> Vérifiez qu'il s'agit bien des exports du vocal bot.");
+    return;
+  }
+  // Pas de colonne Type repérée : on analyse directement, comme avant.
+  if(!P.rows.length||!P.cols||P.cols.t<0){
+    var cells=P.rows.length?P.rows.map(function(r){return r.v;}):P.flat;
+    return runAnalysis(cells,null);
+  }
+  // Comptage des valeurs de la colonne Type, pour laisser choisir.
+  var counts=Object.create(null), order=[];
+  for(var i=0;i<P.rows.length;i++){
+    var t=P.rows[i].t||"(vide)";
+    if(counts[t]===undefined){ counts[t]=0; order.push(t); }
+    counts[t]++;
+  }
+  P.counts=counts;
+  P.sel=Object.create(null);
+  var hasPush=false;
+  for(var k=0;k<order.length;k++) if(/dmpushreplace/i.test(order[k])){ P.sel[order[k]]=true; hasPush=true; }
+  if(!hasPush){ var best=order.slice().sort(function(a,b){return counts[b]-counts[a];})[0]; P.sel[best]=true; }
+  P.order=order.sort(function(a,b){return counts[b]-counts[a];});
+  renderPrep();
+}
+function selectedCells(){
+  var out=[], P=PENDING;
+  for(var i=0;i<P.rows.length;i++){
+    var t=P.rows[i].t||"(vide)";
+    if(P.sel[t]) out.push(P.rows[i].v);
+  }
+  return out;
+}
+function renderPrep(){
+  var P=PENDING, box=$("prep"), i;
+  var kept=selectedCells().length;
+  var h='<div class="panel" style="margin-top:18px"><div class="panel-strip"><span class="k">PRÉPARATION</span> '+
+    fmt(P.names.length)+" fichier"+(P.names.length>1?"s":"")+" · "+fmt(P.total)+" lignes lues · seules deux colonnes sont extraites</div><div class=\"panel-body\">";
+  h+='<p class="drop-hint" style="margin-bottom:14px">Verbatim : colonne <b>'+esc(colLetter(P.cols.v))+"</b>"+
+     (P.cols.found?" « "+esc(P.cols.vName)+" »":"")+" · filtre : colonne <b>"+esc(colLetter(P.cols.t))+"</b>"+
+     (P.cols.found&&P.cols.tName?" « "+esc(P.cols.tName)+" »":"")+
+     ". Les autres colonnes ne sont pas lues : le contrôle des références clients (nom, email, adresse) ne sort jamais du fichier.</p>";
+  h+='<p class="drop-hint" style="margin-bottom:10px">Cochez les types à analyser :</p><div id="prep-types"></div>';
+  h+='<div style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
+     '<button class="run" id="prep-go" type="button">Analyser les <span id="prep-n">'+fmt(kept)+'</span> verbatims retenus</button>'+
+     '<button class="inline-btn" id="prep-cancel" type="button">Annuler</button></div>';
+  h+="</div></div>";
+  box.innerHTML=h; box.style.display="";
+  var tbox=$("prep-types");
+  P.order.forEach(function(t){
+    var lab=document.createElement("label");
+    lab.style.cssText="display:flex;gap:9px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:.93rem";
+    var cb=document.createElement("input");
+    cb.type="checkbox"; cb.checked=!!P.sel[t];
+    cb.onchange=function(){ P.sel[t]=cb.checked; $("prep-n").textContent=fmt(selectedCells().length); };
+    var name=document.createElement("span");
+    name.innerHTML="<b>"+esc(t)+"</b>";
+    name.style.flex="1";
+    var n=document.createElement("span");
+    n.style.cssText="font-family:var(--mono);font-size:11.5px;color:var(--slate)";
+    n.textContent=fmt(P.counts[t])+" lignes";
+    lab.appendChild(cb); lab.appendChild(name); lab.appendChild(n);
+    tbox.appendChild(lab);
+  });
+  $("prep-go").onclick=function(){
+    var cells=selectedCells();
+    if(!cells.length){ msg("err","<b>Aucun type coché.</b> Cochez au moins un type pour lancer l'analyse."); return; }
+    $("prep").style.display="none";
+    runAnalysis(cells,P.names);
+  };
+  $("prep-cancel").onclick=function(){ PENDING=null; box.style.display="none"; box.innerHTML=""; };
+}
+function runAnalysis(cells,names){
+  if(!cells||cells.length<20){
+    msg("err","<b>Trop peu de verbatims.</b> Seulement "+fmt(cells?cells.length:0)+" lignes retenues. Vérifiez le type coché ou le fichier déposé.");
+    return;
+  }
+  var srcName=(names&&names.length)?(names.length>1?names.length+" fichiers ("+names[0]+"…)":names[0]):(PENDING&&PENDING.names[0])||"fichier";
+  var keyName=(names&&names.length)?names[0]:srcName;
+  progress(55,"Classement de "+fmt(cells.length)+" verbatims…");
+  setTimeout(function(){
+    var res, raw=rawFromCells(cells);
+    try{ res=analyse(raw); }
+    catch(e){ progress(null); msg("err","<b>Analyse impossible.</b> "+esc(e.message)); return; }
+    var key=keyFromName(keyName), now=new Date().toISOString();
+    current={key:key,label:keyLabel(key),savedAt:null,source:srcName,raw:raw,agg:res.agg,verbatims:res.verbatims,sig:cleanSignature()};
+    progress(85,"Enregistrement sur ce poste…");
+    dbPut({key:key,label:current.label,savedAt:now,source:srcName,sig:cleanSignature(),raw:raw,agg:res.agg,verbatims:res.verbatims})
+      .then(function(){
+        current.savedAt=now; MONTHS[key]=current;
+        progress(null); PENDING=null; renderAll();
+        var dr=res.agg.clean.dropped;
+        msg("warn","<b>"+esc(current.label)+" analysé et conservé sur ce poste</b> — "+fmt(res.agg.n)+" réponses retenues, "+fmt(res.agg.unique)+
+          " formulations"+(dr?", "+fmt(dr)+" ligne"+(dr>1?"s":"")+" écartée"+(dr>1?"s":"")+" du comptage (onglet Nettoyage)":"")+
+          ". Si le mois détecté est faux, retirez-le d'un clic sur la croix et renommez le fichier.");
+        try{ fetch("/.netlify/functions/track",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:"motifs-appel"})}).catch(function(){}); }catch(e){}
+      })
+      .catch(function(){
+        progress(null); PENDING=null; renderAll();
+        msg("warn","<b>"+esc(current.label)+" analysé.</b> La base locale du navigateur n'est pas disponible : ce mois ne sera pas conservé après fermeture de l'onglet.");
+      });
+  },30);
+}
+
+/* ---- branchements ---- */
+var drop=$("drop"), input=$("file");
+drop.onclick=function(e){ if(e.target.id!=="pick") input.click(); };
+$("pick").onclick=function(e){ e.stopPropagation(); input.click(); };
+input.onchange=function(){ if(input.files&&input.files.length) handleFiles(input.files); input.value=""; };
+["dragenter","dragover"].forEach(function(ev){
+  document.addEventListener(ev,function(e){ e.preventDefault(); drop.className="drop over"; });
+});
+["dragleave","drop"].forEach(function(ev){
+  document.addEventListener(ev,function(e){ e.preventDefault(); if(ev==="drop"||e.target===drop) drop.className="drop"; });
+});
+document.addEventListener("drop",function(e){
+  var fs=e.dataTransfer&&e.dataTransfer.files;
+  if(fs&&fs.length) handleFiles(fs);
+});
+var tmr=null;
+$("q").addEventListener("input",function(){ clearTimeout(tmr); tmr=setTimeout(function(){runSearch(true);},140); });
+$("multi").onchange=function(){ runSearch(true); };
+$("qf").onchange=function(){ runSearch(true); };
+$("qm").onchange=function(){ runSearch(true); };
+$("more").onclick=function(){ page+=60; runSearch(false); };
+$("csv").onclick=exportCsv;
+
+/* Un mois enregistré avant un changement de règles est recalculé depuis ses
+   verbatims, sinon on comparerait deux mois classés différemment. */
+function rawOf(rec){
+  if(rec.raw&&rec.raw.length) return rec.raw;
+  return (rec.verbatims||[]).map(function(v){ return {t:v.v,c:v.c}; });
+}
+function recompute(rec){
+  var raw=rawOf(rec), res=analyse(raw);
+  rec.raw=raw; rec.agg=res.agg; rec.verbatims=res.verbatims; rec.sig=cleanSignature();
+  return rec;
+}
+function reanalyseAll(onDone){
+  var sig=cleanSignature(), todo=[], k;
+  for(k in MONTHS) if(MONTHS[k].sig!==sig) todo.push(MONTHS[k]);
+  if(!todo.length){ if(onDone) onDone(0); return; }
+  progress(20,"Mise à jour de "+todo.length+" mois avec les règles actuelles…");
+  setTimeout(function(){
+    todo.forEach(function(rec){ recompute(rec); });
+    Promise.all(todo.map(function(rec){ return dbPut(rec).catch(function(){}); })).then(function(){
+      progress(null);
+      if(onDone) onDone(todo.length);
+    });
+  },30);
+}
+
+/* ---- démarrage : réglages puis mois conservés ---- */
+Promise.all([dbGetSetting("exclusions"),dbAll()]).then(function(r){
+  USER_EXCLUDE=r[0]||[];
+  (r[1]||[]).forEach(function(rec){ MONTHS[rec.key]=rec; });
+  var keys=sortedKeys();
+  if(!keys.length){ renderMonths(); return; }
+  reanalyseAll(function(n){
+    showMonth(sortedKeys()[sortedKeys().length-1]);
+    if(n) msg("warn","<b>Règles de classement mises à jour.</b> "+(n>1?"Les "+n+" mois conservés ont été reclassés":"Le mois conservé a été reclassé")+
+      " pour rester comparables. Voir l'onglet Nettoyage.");
+  });
+}).catch(function(){ renderMonths(); });
+
+})();
+</script>
+</body>
+</html>

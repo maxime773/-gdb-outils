@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<!-- OUTIL
+     titre: Extraction des verbatims — vocal bot
+     description: Rassemble les exports Dydu du mois, ne garde que les paroles des clients, met de côté celles qui contiennent des données personnelles et sort une liste propre à analyser.
+     categorie: DATA
+     ia: non
+-->
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Extraction des verbatims — Gaz de Bordeaux</title>
+<link rel="stylesheet" href="styles.css" />
+<script src="exceljs.min.js"></script>
+<script src="feedback.js"></script>
+<style>
+  .files{list-style:none;margin-top:6px}
+  .files li{display:grid;grid-template-columns:1fr auto;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+  .files li:last-child{border-bottom:none}
+  .files .n{font-family:var(--mono);font-size:11.5px;color:var(--slate)}
+  .files .bad{color:#9A2B22}
+
+  .lab{font-family:var(--mono);font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--slate);margin:22px 0 9px}
+  .types label{display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:.93rem;cursor:pointer}
+  .types label:last-child{border-bottom:none}
+  .types .nm{flex:1;font-weight:600}
+  .types .hint{font-weight:400;color:var(--slate);font-size:.84rem;margin-left:8px}
+  .types .n{font-family:var(--mono);font-size:11.5px;color:var(--slate)}
+  .askmonth{border:1px solid var(--line-2);border-left:4px solid var(--signal);border-radius:var(--radius);padding:16px 18px;background:var(--paper)}
+  .askmonth.ok{border-left-color:var(--ok)}
+  .askmonth .q{display:block;font-weight:700;font-size:1.02rem;margin-bottom:10px}
+  .monthrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .monthrow select{padding:9px 12px;border:1px solid var(--line-2);border-radius:var(--radius);background:#fff;color:var(--ink);font-family:var(--sans);font-size:.95rem;min-width:9em}
+  .monthrow select:focus{outline:none;border-color:var(--signal)}
+  .mhint{margin:10px 0 0;font-size:.84rem;color:var(--slate)}
+  .mhint b{color:var(--ink)}
+  .outline{margin:6px 0 0;font-family:var(--mono);font-size:12px;color:var(--slate)}
+  .outline b{color:var(--ink)}
+
+  /* entonnoir */
+  .funnel{display:grid;gap:10px;margin:6px 0 4px}
+  .frow{display:grid;grid-template-columns:minmax(0,13em) 1fr 6.5em;gap:14px;align-items:center}
+  .frow .t{font-weight:600;font-size:.93rem}
+  .frow .t small{display:block;font-weight:400;color:var(--slate);font-size:.8rem}
+  .frow .bar{height:22px;background:var(--paper-2);border-radius:2px;overflow:hidden}
+  .frow .bar i{display:block;height:100%;width:0;background:var(--steel);transition:width .7s cubic-bezier(.2,.8,.2,1)}
+  .frow.last .bar i{background:var(--ok)}
+  .frow .v{font-family:var(--mono);font-size:13px;font-weight:700;text-align:right}
+  .fdrop{grid-column:2/4;font-family:var(--mono);font-size:11px;color:var(--signal);margin:-4px 0 2px}
+
+  .dlbox{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:22px;padding:18px;border:1px solid var(--line-2);border-radius:var(--radius);background:var(--paper)}
+  .dlbox p{flex:1 1 260px;margin:0;font-size:.9rem;color:var(--slate)}
+  .dlbox p b{color:var(--ink)}
+  .dlbtn{display:inline-flex;align-items:center;gap:9px;border:none;cursor:pointer;background:var(--ok);color:#fff;font-weight:700;font-size:.95rem;padding:13px 18px;border-radius:var(--radius);font-family:var(--sans)}
+  .dlbtn:hover{filter:brightness(1.06)}
+
+  /* relecture */
+  .rfilters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .rfilters button{font-family:var(--mono);font-size:11px;padding:6px 11px;border:1px solid var(--line-2);background:#fff;color:var(--ink);border-radius:var(--radius);cursor:pointer}
+  .rfilters button[aria-pressed="true"]{background:var(--steel);color:var(--paper);border-color:var(--steel)}
+  .qlist{list-style:none;border:1px solid var(--line-2);border-radius:var(--radius);background:#fff;overflow:hidden}
+  .qlist li{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .qlist li:last-child{border-bottom:none}
+  .qlist .v{font-size:.93rem;font-style:italic;overflow-wrap:anywhere}
+  .qlist .v mark{background:#FCEBEA;color:#9A2B22;border-radius:2px;padding:0 2px;font-style:normal;font-weight:600}
+  .qlist .prev{display:block;font-style:normal;font-family:var(--mono);font-size:11px;color:var(--slate);margin-top:4px}
+  .qlist .why{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+  .qlist .why span{font-family:var(--mono);font-size:10.5px;background:var(--signal-soft);color:#9A5B00;border-radius:2px;padding:2px 7px;white-space:nowrap}
+  .qlist .c{font-family:var(--mono);font-size:11px;color:var(--slate);margin-right:6px}
+  .qlist button{font-family:var(--mono);font-size:11px;padding:6px 10px;border:1px solid var(--line-2);background:#fff;color:var(--ink);border-radius:var(--radius);cursor:pointer;white-space:nowrap}
+  .qlist button:hover{border-color:var(--ok);color:var(--ok)}
+  .qlist li.back{background:var(--ok-soft)}
+  .qlist li.back button:hover{border-color:var(--signal);color:var(--signal)}
+  .qlist .empty{display:block;padding:22px;text-align:center;color:var(--slate);font-style:normal}
+  .more{display:block;margin:12px auto 0;font-family:var(--mono);font-size:11.5px;padding:8px 14px;border:1px solid var(--line-2);background:#fff;color:var(--ink);border-radius:var(--radius);cursor:pointer}
+  .fine{font-family:var(--mono);font-size:11px;color:var(--slate);margin-top:12px;line-height:1.6}
+  .kv{font-family:var(--mono);font-size:12px}
+
+  @media (max-width:720px){
+    .frow{grid-template-columns:1fr 5.5em}
+    .frow .bar{grid-column:1/-1;grid-row:2}
+    .fdrop{grid-column:1/-1}
+    .qlist li{grid-template-columns:1fr auto}
+    .qlist .why{grid-column:1/-1;justify-content:flex-start}
+  }
+</style>
+</head>
+<body>
+<div class="wrap tool-page">
+  <a class="back" href="index.html">← Catalogue</a>
+
+  <section class="tool-hero">
+    <span class="eyebrow">DATA · 06</span>
+    <h1>Extraction des verbatims — vocal bot</h1>
+    <p>Déposez les exports Dydu du mois. L'outil ne lit que la colonne des paroles du client et la colonne Type, retire les marqueurs techniques, met de côté tout verbatim qui ressemble à une donnée personnelle, et vous rend une liste propre, prête à glisser dans l'analyse des motifs d'appel.</p>
+  </section>
+
+  <div class="panel">
+    <div class="panel-strip"><span class="k">TRAITEMENT</span> local · aucun envoi réseau · rien n'est conservé après fermeture de l'onglet</div>
+    <div class="panel-body">
+      <div class="drop" id="drop">
+        <div class="drop-icon">🎧</div>
+        <div class="drop-title">Déposez les exports du mois</div>
+        <div class="drop-hint">.xlsx ou .csv — plusieurs fichiers d'un coup. Un export brut (avec colonne Type) ou une liste déjà extraite à la main : les deux passent.</div>
+        <button class="link-btn" id="pick" type="button">ou choisir des fichiers</button>
+        <input type="file" id="file" accept=".xlsx,.xlsm,.csv" multiple hidden />
+      </div>
+      <div id="messages"></div>
+      <div class="progress" id="progress" style="display:none">
+        <div class="track"><div class="fill" id="fill"></div></div>
+        <div class="pstatus" id="pstatus"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Préparation -->
+  <div class="panel" id="prep" style="display:none">
+    <div class="panel-strip"><span class="k">PRÉPARATION</span> <span id="prep-strip"></span></div>
+    <div class="panel-body">
+      <div class="askmonth" id="askmonth">
+        <label class="q" for="m-month">Ces exports concernent quel mois ?</label>
+        <div class="monthrow">
+          <select id="m-month" aria-label="Mois"></select>
+          <select id="m-year" aria-label="Année"></select>
+        </div>
+        <p class="mhint" id="mhint"></p>
+        <p class="outline">Fichier produit : <b id="outname">—</b></p>
+      </div>
+
+      <div class="lab">Fichiers lus</div>
+      <ul class="files" id="files"></ul>
+      <p class="drop-hint" id="cols" style="margin-top:14px"></p>
+      <div id="types-wrap">
+        <div class="lab">Types à garder</div>
+        <div class="types" id="types"></div>
+      </div>
+      <button class="run" id="go" type="button">Extraire</button>
+    </div>
+  </div>
+
+  <!-- 3. Résultat -->
+  <div class="panel" id="result" style="display:none">
+    <div class="panel-strip"><span class="k">RÉSULTAT</span> <span id="res-strip"></span></div>
+    <div class="panel-body">
+      <div class="funnel" id="funnel"></div>
+
+      <div class="dlbox">
+        <p id="dl-txt"></p>
+        <button class="dlbtn" id="dl" type="button">⬇ <span id="dl-lab">Télécharger</span></button>
+      </div>
+
+      <div id="markers"></div>
+
+      <div class="lab" style="margin-top:28px">Mis de côté — à relire</div>
+      <p class="drop-hint" id="q-lead" style="margin-bottom:12px"></p>
+      <div class="rfilters" id="rfilters"></div>
+      <ul class="qlist" id="qlist"></ul>
+      <button class="more" id="more" type="button">Afficher plus</button>
+      <p class="fine">Les verbatims mis de côté ne sont jamais écrits dans le fichier, sauf ceux que vous réintégrez — et ils le sont sous leur forme masquée, affichée sous chaque ligne. Fermez l'onglet et tout disparaît : l'outil n'enregistre rien.</p>
+    </div>
+  </div>
+
+  <div class="colophon"><span>Gaz de Bordeaux — DATA · 06</span><span>ExcelJS — embarqué</span></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ====================================================================
+   1. OUTILS
+   ==================================================================== */
+var $=function(id){return document.getElementById(id);};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function fmt(n){return Number(n).toLocaleString("fr-FR");}
+function pct(n,d){return d?(100*n/d).toLocaleString("fr-FR",{maximumFractionDigits:2})+" %":"—";}
+function strip(s){return String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();}
+var MOIS=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+var MOIS_K=["janv","fevr","mars","avri","mai","juin","juil","aout","sept","octo","nove","dece"];
+
+/* ====================================================================
+   2. LECTURE — on ne lit que deux colonnes
+   L'export mêle les paroles du client et le contrôle de ses références
+   (nom, email, adresse demandés par le bot). On repère la colonne des
+   paroles et la colonne Type ; aucune autre colonne n'est extraite.
+   ==================================================================== */
+var VERB_HEAD=/^(question|verbatim|verbatims|texte|text|utterance|demande|phrase|reponse du client|user input)$/;
+var TYPE_HEAD=/^(type|type d'evenement|event type|nature)$/;
+var COL_G=6, COL_I=8;
+function cellText(v){
+  if(v==null) return "";
+  if(typeof v==="object"){
+    if(v.richText){ var s=""; for(var i=0;i<v.richText.length;i++) s+=v.richText[i].text; return s; }
+    if(v.text!=null) return String(v.text);
+    if(v.result!=null) return String(v.result);
+    return "";
+  }
+  return String(v);
+}
+function colLetter(i){ var s=""; i++; while(i>0){ var m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; }
+function findCols(rows){
+  for(var r=0;r<Math.min(rows.length,12);r++){
+    var row=rows[r]||[], vi=-1, ti=-1;
+    for(var c=0;c<row.length;c++){
+      var h=strip(String(row[c]||"")).replace(/\s+/g," ").trim();
+      if(vi<0&&VERB_HEAD.test(h)) vi=c;
+      if(ti<0&&TYPE_HEAD.test(h)) ti=c;
+    }
+    if(vi>-1) return {v:vi,t:ti,header:r,vName:String(row[vi]||""),tName:ti>-1?String(row[ti]||""):"",found:true};
+  }
+  var wide=0;
+  for(var k=0;k<Math.min(rows.length,20);k++) if((rows[k]||[]).length>COL_I) wide++;
+  if(wide>=3) return {v:COL_G,t:COL_I,header:-1,vName:"",tName:"",found:false};
+  return null;
+}
+function extractWorkbook(buf){
+  var wb=new ExcelJS.Workbook();
+  return wb.xlsx.load(buf).then(function(){
+    var out={rows:[],total:0,cols:null,flat:false};
+    wb.eachSheet(function(ws){
+      var head=[], n=0;
+      ws.eachRow({includeEmpty:false},function(row){
+        if(n<12){ head.push((row.values||[]).slice(1).map(function(x){return cellText(x);})); n++; }
+      });
+      var c=findCols(head);
+      if(!c){
+        // Liste déjà extraite (une ou quelques colonnes de verbatims, sans Type) :
+        // chaque cellule de texte est un verbatim.
+        out.flat=true;
+        ws.eachRow({includeEmpty:false},function(row){
+          row.eachCell({includeEmpty:false},function(cell){
+            var t=cellText(cell.value).trim(); if(t){ out.total++; out.rows.push({v:t,t:""}); }
+          });
+        });
+        return;
+      }
+      if(!out.cols) out.cols=c;
+      ws.eachRow({includeEmpty:false},function(row,idx){
+        if(c.header>-1&&idx<=c.header+1) return;
+        out.total++;
+        var v=cellText(row.getCell(c.v+1).value).trim(); if(!v) return;
+        var t=c.t>-1?cellText(row.getCell(c.t+1).value).trim():"";
+        out.rows.push({v:v,t:t});
+      });
+    });
+    return out;
+  });
+}
+function csvGrid(text){
+  var grid=[], lines=text.split(/\r?\n/);
+  var sep=(text.indexOf(";")>-1&&text.split(";").length>text.split("\t").length)?";":(text.indexOf("\t")>-1?"\t":";");
+  for(var i=0;i<lines.length;i++){
+    var line=lines[i]; if(!line) continue;
+    var cur="", inQ=false, cells=[];
+    for(var j=0;j<line.length;j++){
+      var ch=line[j];
+      if(ch==='"'){ if(inQ&&line[j+1]==='"'){cur+='"';j++;} else inQ=!inQ; }
+      else if(ch===sep&&!inQ){ cells.push(cur.trim()); cur=""; }
+      else cur+=ch;
+    }
+    cells.push(cur.trim()); grid.push(cells);
+  }
+  return grid;
+}
+function extractCsv(text){
+  var grid=csvGrid(text), c=findCols(grid), out={rows:[],total:0,cols:c,flat:false}, i, j;
+  if(!c){
+    out.flat=true;
+    for(i=0;i<grid.length;i++) for(j=0;j<grid[i].length;j++){ var t=String(grid[i][j]).trim(); if(t){ out.total++; out.rows.push({v:t,t:""}); } }
+    return out;
+  }
+  for(i=(c.header>-1?c.header+1:0);i<grid.length;i++){
+    out.total++;
+    var v=String(grid[i][c.v]||"").trim(); if(!v) continue;
+    out.rows.push({v:v,t:c.t>-1?String(grid[i][c.t]||"").trim():""});
+  }
+  return out;
+}
+function readOne(file){
+  return new Promise(function(res,rej){
+    var isCsv=/\.csv$/i.test(file.name), r=new FileReader();
+    r.onerror=function(){ rej(new Error("fichier illisible")); };
+    r.onload=function(){
+      try{ if(isCsv) res(extractCsv(String(r.result))); else extractWorkbook(r.result).then(res,rej); }
+      catch(e){ rej(e); }
+    };
+    if(isCsv) r.readAsText(file,"utf-8"); else r.readAsArrayBuffer(file);
+  });
+}
+
+/* ====================================================================
+   3. NETTOYAGE TECHNIQUE
+   Les marqueurs du bot (#silentuser#, #nomatch#, #dtmf_…#) et les annonces
+   du serveur vocal captées par la transcription ne sont pas des paroles de
+   client : ils sortent de la liste, comptés à part.
+   ==================================================================== */
+var MARKER_RE=/#[a-zA-Z0-9_.\-]{1,40}#/g;
+var SYSTEM_RE=/votre appel a ete mis en attente|ne quittez pas|cet appel (sera|est) enregistre|votre correspondant va vous (reprendre|repondre)|bienvenue (chez|au) gaz de bordeaux|toutes nos lignes sont occupees/;
+var MARKER_LABELS={
+  "#silentuser#":"Le client n'a rien dit",
+  "#vocalwelcome#":"Message d'accueil du bot",
+  "#dtmf_star#":"Touche étoile",
+  "#dtmf_hash#":"Touche dièse",
+  "#sharp#":"Touche dièse",
+  "#nomatch#":"Aucune intention détectée",
+  "#nomatch_timeout#":"Silence après relance",
+  "#timeout#":"Délai de réponse dépassé",
+  "#hangup#":"Le client a raccroché"
+};
+function markerLabel(m){ return MARKER_LABELS[m]||(/^#dtmf/.test(m)?"Touche du clavier":"Marqueur du bot"); }
+
+/* ====================================================================
+   4. MASQUAGE — ce qui se repère de façon fiable
+   ==================================================================== */
+var ADDR_RE=/\b(\d{1,4}|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s?(bis|ter|quater)?\s?(rue|avenue|boulevard|impasse|chemin|passage|place|route|cours|quai|all[ée]e|lotissement|r[ée]sidence)\b(\s+(de|du|des|la|le|les|d'|l')?\s*[A-Za-zÀ-ÿ'’-]+){0,4}/gi;
+var NAME_RE=/\b(monsieur|madame|mademoiselle|mme\.?|mlle\.?)\s+((?:[A-Za-zÀ-ÿ'’-]+\s*){1,3})/gi;
+var SELF_RE=/\b(je m['’ ]?appelle|mon nom est|mon nom c'est|je suis monsieur|je suis madame)\s+((?:[A-Za-zÀ-ÿ'’-]+\s*){1,3})/gi;
+/* Mots qui ne peuvent pas être un nom : on s'arrête avant, sinon
+   « Monsieur échéancier » ferait disparaître le motif. */
+var NOT_NAME=(function(){
+  var w=("facture factures facturation echeancier echeance contrat contrats gaz electricite compteur resiliation "+
+   "resilier prelevement prelevements attestation devis conseiller abonnement paiement mensualite mensualites "+
+   "mensualisation releve index demenagement souscription ouverture puissance rib justificatif coupure panne "+
+   "rappel relance impaye offre tarif prix client clientele service dossier technicien chaudiere hier aujourd "+
+   "demain qui que quoi mais donc alors est etait sont ete et en a au aux le la les un une des du de pour par "+
+   "sur dans avec je tu il elle nous vous ils elles ce cette cet mon ma mes votre vos son sa ses notre nos ici "+
+   "bonjour bonsoir allo oui non merci d'accord daccord accord appelle telephone appareil svp l d n s t c j y ou ni car si comme tout tous "+
+   "toute toutes meme encore deja plus moins bien tres").split(" ");
+  var o=Object.create(null); for(var i=0;i<w.length;i++) o[w[i]]=1; return o;
+})();
+function cutName(all,lead,rest){
+  var tail=(rest.match(/\s*$/)||[""])[0], words=rest.trim().split(/\s+/), take=0;
+  for(var i=0;i<words.length;i++){
+    var k=strip(words[i].replace(/[^A-Za-zÀ-ÿ'’-]/g,""));
+    if(!k||NOT_NAME[k]) break;
+    take++;
+  }
+  if(!take) return all;
+  var left=words.slice(take).join(" ");
+  return "[nom]"+(left?" "+left+tail:tail);
+}
+function mask(s){
+  return String(s)
+    .replace(/\S+@\S+/g,"[email]")
+    .replace(ADDR_RE,"[adresse]")
+    .replace(SELF_RE,cutName)
+    .replace(NAME_RE,cutName)
+    .replace(/(\d[\s.]?){6,}/g,"[numéro] ")
+    .replace(/\s+/g," ").trim();
+}
+
+/* ====================================================================
+   5. MISE DE CÔTÉ — ce qui ne se masque pas de façon fiable
+   Un prénom, une ville, une rue sans numéro : aucune règle ne les attrape
+   à coup sûr. Plutôt que de masquer à moitié, on met tout le verbatim de
+   côté, pour relecture. Pour reconnaître un nom propre, on se sert du lot
+   lui-même : un mot qui apparaît aussi en minuscules ailleurs est un mot
+   courant (« Électricité », « Conseil »), pas un nom.
+   ==================================================================== */
+var Q_ADDR=/\b(\d{1,4}|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s?(bis|ter|quater)?\s?(rue|avenue|boulevard|impasse|chemin|passage|place|route|cours|quai|all[ée]e|lotissement|r[ée]sidence)\b/i;
+var Q_STREET=/\b(rue|avenue|boulevard|impasse|chemin|allée|allee|lotissement|résidence|residence|passage)\s+(de |du |des |de la |d'|l')?[A-ZÀ-Ý]/;
+var Q_NAME=/\b(monsieur|madame|mademoiselle|mme\.?|mlle\.?)\s+([A-Za-zÀ-ÿ'’-]+)/gi;
+var Q_SELF=/\b(je m['’ ]?appelle|mon nom est|mon nom c'est|c'est monsieur|c'est madame|je suis monsieur|je suis madame)\b/i;
+var Q_CP=/\b(?:0[1-9]|[1-8]\d|9[0-5])\d{3}\b/;
+var OK_CAP=(function(){
+  var w=("gaz gas bordeaux edf engie enedis grdf linky gazpar total totalenergies dydu internet france caf ccas cee trv "+
+   "kwh kva ok allo je monsieur madame mademoiselle oui non bonjour bonsoir merci rib sepa pdl pce iban gdb eni ekwateur "+
+   "vattenfall octopus mint ohm plum sowee ilek mega gironde aquitaine metropole cb visa mastercard paypal google apple "+
+   "sms mail email cheque energie energy hopital noel paques toussaint").split(" ");
+  var o=Object.create(null); for(var i=0;i<w.length;i++) o[w[i]]=1; return o;
+})();
+function lowerVocab(list){
+  var seen=Object.create(null);
+  for(var i=0;i<list.length;i++){
+    var parts=list[i].split(/[\s,;:.!?…«»"()]+/);
+    for(var j=0;j<parts.length;j++){
+      var raw=parts[j]; if(!raw||raw.length<3) continue;
+      if(/^[a-zà-ÿ]/.test(raw)){ var k=strip(raw.replace(/['’].*$/,"")); seen[k]=(seen[k]||0)+1; }
+    }
+  }
+  return seen;
+}
+var CAP_WORD=/^[A-ZÀ-Ý][a-zà-ÿ'’]+(-[A-ZÀ-Ý]?[a-zà-ÿ]+)*$/;
+function makeChecker(texts){
+  var vocab=lowerVocab(texts);
+  function properNoun(s){
+    var sentences=s.split(/[.!?…]+\s*/);
+    for(var a=0;a<sentences.length;a++){
+      var words=sentences[a].trim().split(/\s+/);
+      for(var i=1;i<words.length;i++){
+        var w=words[i].replace(/^[«"'(]+|[»"'),;:]+$/g,"");
+        if(w.length<3||!CAP_WORD.test(w)) continue;
+        var k=strip(w.replace(/['’].*$/,""));
+        if(OK_CAP[k]||NOT_NAME[k]) continue;
+        if((vocab[k]||0)>=2) continue;
+        return w;
+      }
+    }
+    return null;
+  }
+  function titled(s){
+    var m; Q_NAME.lastIndex=0;
+    while((m=Q_NAME.exec(s))){
+      var k=strip(m[2].replace(/[^A-Za-zÀ-ÿ'’-]/g,""));
+      if(k&&!NOT_NAME[k]) return m[0];
+    }
+    return null;
+  }
+  /* Retourne la liste des raisons, chacune avec le passage à surligner. */
+  return function check(s){
+    var r=[], m;
+    if((m=s.match(Q_ADDR))||(m=s.match(Q_STREET))) r.push({k:"adresse",hit:m[0]});
+    var t=titled(s); if(t) r.push({k:"nom",hit:t});
+    else if((m=s.match(Q_SELF))) r.push({k:"nom",hit:m[0]});
+    var nomask=s.replace(/\S+@\S+/g," ").replace(/(\d[\s.]?){6,}/g," ");
+    if((m=nomask.match(Q_CP))) r.push({k:"code postal",hit:m[0]});
+    var pn=properNoun(s); if(pn) r.push({k:"nom propre",hit:pn});
+    return r;
+  };
+}
+
+/* ====================================================================
+   6. DATE DU LOT
+   ==================================================================== */
+function keyFromName(name){
+  var n=strip(name), m=null, y=null, i, mm;
+  for(i=0;i<MOIS_K.length;i++){ if(n.indexOf(MOIS_K[i])>-1){ m=i+1; break; } }
+  if(!m&&(mm=n.match(/20(\d{2})[-_.\/]?(0[1-9]|1[0-2])(?![0-9])/))){ y=Number("20"+mm[1]); m=Number(mm[2]); }
+  if(!m&&(mm=n.match(/(^|[^0-9])(0[1-9]|1[0-2])[-_.\/]?20(\d{2})/))){ m=Number(mm[2]); y=Number("20"+mm[3]); }
+  if(!y&&(mm=n.match(/20(\d{2})/))) y=Number("20"+mm[1]);
+  if(!m) return null;
+  return {m:m,y:y||yearFor(m)};
+}
+/* L'année la plus récente où ce mois est déjà commencé :
+   en janvier 2027, « décembre » veut dire décembre 2026. */
+function yearFor(m){
+  var now=new Date(), y=now.getFullYear();
+  return m>now.getMonth()+1?y-1:y;
+}
+/* Nomenclature fixe, lue telle quelle par l'artefact « Motifs d'appel » :
+   verbatims-<mois sans accent>-<année>.xlsx, par exemple verbatims-aout-2026.xlsx */
+function outName(){
+  var m=Number($("m-month").value), y=$("m-year").value;
+  if(!m||!y) return null;
+  return "verbatims-"+strip(MOIS[m-1])+"-"+y+".xlsx";
+}
+var yearTouched=false;
+
+/* ====================================================================
+   7. ÉTAT ET ÉCRANS
+   ==================================================================== */
+var LOT=null;     // {files:[{name,total,kept,err}], rows:[{v,t}], cols, flat, counts, sel}
+var RES=null;     // {kept:[texte…], quarantine:[{v,c,why,masked,back}], markers:{}, system:n, …}
+var qFilter="tous", qPage=40;
+
+function msg(kind,html){ var d=document.createElement("div"); d.className="notice "+kind; d.innerHTML=html; $("messages").appendChild(d); }
+function progress(p,txt){
+  $("progress").style.display=p===null?"none":"";
+  if(p!==null){ $("fill").style.width=p+"%"; $("pstatus").textContent=txt||""; }
+}
+
+function handleFiles(list){
+  var files=[]; for(var i=0;i<list.length;i++) files.push(list[i]);
+  if(!files.length) return;
+  $("messages").innerHTML=""; $("prep").style.display="none"; $("result").style.display="none";
+  LOT={files:[],rows:[],cols:null,flat:false}; RES=null;
+  var done=0;
+  (function step(){
+    if(done>=files.length) return afterRead();
+    var f=files[done];
+    progress(Math.round(5+85*done/files.length),"Lecture de "+f.name+" ("+(done+1)+"/"+files.length+")…");
+    readOne(f).then(function(r){
+      LOT.files.push({name:f.name,total:r.total,rows:r.rows.length,flat:r.flat});
+      if(r.cols&&!LOT.cols) LOT.cols=r.cols;
+      if(r.flat) LOT.flat=true;
+      for(var k=0;k<r.rows.length;k++) LOT.rows.push(r.rows[k]);
+    }).catch(function(e){
+      LOT.files.push({name:f.name,err:(e&&e.message)||"illisible"});
+    }).then(function(){ done++; setTimeout(step,0); });
+  })();
+}
+function afterRead(){
+  progress(null);
+  var ok=LOT.files.filter(function(f){return !f.err;});
+  if(!ok.length){ msg("err","<b>Aucun fichier n'a pu être lu.</b> Formats acceptés : .xlsx, .xlsm et .csv."); return; }
+  if(!LOT.rows.length){ msg("err","<b>Aucune ligne de texte trouvée.</b> Vérifiez qu'il s'agit bien des exports du vocal bot."); return; }
+  // types
+  var counts=Object.create(null), order=[];
+  LOT.rows.forEach(function(r){ var t=r.t||"(sans type)"; if(counts[t]===undefined){counts[t]=0;order.push(t);} counts[t]++; });
+  LOT.counts=counts;
+  LOT.order=order.sort(function(a,b){return counts[b]-counts[a];});
+  LOT.sel=Object.create(null);
+  var push=order.filter(function(t){return /dmpushreplace/i.test(t);});
+  if(push.length) push.forEach(function(t){ LOT.sel[t]=true; });
+  else if(order.length===1) LOT.sel[order[0]]=true;
+  else LOT.sel[LOT.order[0]]=true;
+  renderPrep();
+}
+function selectedRows(){
+  return LOT.rows.filter(function(r){ return LOT.sel[r.t||"(sans type)"]; });
+}
+function renderPrep(){
+  var total=0; LOT.files.forEach(function(f){ total+=f.total||0; });
+  $("prep-strip").textContent=fmt(LOT.files.length)+" fichier"+(LOT.files.length>1?"s":"")+" · "+fmt(total)+" lignes lues";
+  var fl=$("files"); fl.innerHTML="";
+  LOT.files.forEach(function(f){
+    var li=document.createElement("li");
+    li.innerHTML="<span>"+esc(f.name)+'</span><span class="n'+(f.err?" bad":"")+'">'+(f.err?"illisible — "+esc(f.err):fmt(f.total)+" lignes")+"</span>";
+    fl.appendChild(li);
+  });
+  var c=LOT.cols;
+  if(c){
+    $("cols").innerHTML="Paroles du client : colonne <b>"+colLetter(c.v)+"</b>"+(c.found?" « "+esc(c.vName)+" »":"")+
+      (c.t>-1?" · filtre : colonne <b>"+colLetter(c.t)+"</b>"+(c.found&&c.tName?" « "+esc(c.tName)+" »":""):"")+
+      ". Aucune autre colonne n'est lue : le contrôle des références (nom, email, adresse) ne sort jamais du fichier.";
+  } else {
+    $("cols").innerHTML="Liste déjà extraite : chaque cellule de texte est traitée comme un verbatim.";
+  }
+  var showTypes=LOT.order.length>1||(LOT.order.length===1&&LOT.order[0]!=="(sans type)");
+  $("types-wrap").style.display=showTypes?"":"none";
+  var tb=$("types"); tb.innerHTML="";
+  LOT.order.forEach(function(t){
+    var lab=document.createElement("label");
+    var cb=document.createElement("input"); cb.type="checkbox"; cb.checked=!!LOT.sel[t];
+    cb.onchange=function(){ LOT.sel[t]=cb.checked; updateGo(); };
+    var nm=document.createElement("span"); nm.className="nm"; nm.textContent=t;
+    if(/dmpushreplace/i.test(t)){ var h=document.createElement("span"); h.className="hint"; h.textContent="ce que dit le client"; nm.appendChild(h); }
+    else if(/refcheck|check|ref/i.test(t)){ var h2=document.createElement("span"); h2.className="hint"; h2.textContent="contrôle de références — à laisser décoché"; nm.appendChild(h2); }
+    var n=document.createElement("span"); n.className="n"; n.textContent=fmt(LOT.counts[t])+" lignes";
+    lab.appendChild(cb); lab.appendChild(nm); lab.appendChild(n); tb.appendChild(lab);
+  });
+  // Mois : la question est toujours posée. Si un nom de fichier contient le mois,
+  // il est proposé, à vérifier ; sinon, rien n'est présélectionné et le choix est obligatoire.
+  var sel=$("m-month"), ys=$("m-year"), i;
+  sel.innerHTML='<option value="">— choisir le mois —</option>';
+  MOIS.forEach(function(m,j){ var o=document.createElement("option"); o.value=j+1; o.textContent=m; sel.appendChild(o); });
+  ys.innerHTML="";
+  var cy=new Date().getFullYear();
+  for(var y=cy;y>=cy-2;y--){ var o=document.createElement("option"); o.value=y; o.textContent=y; ys.appendChild(o); }
+  yearTouched=false;
+  var k=null, from=null;
+  for(i=0;i<LOT.files.length&&!k;i++){ k=keyFromName(LOT.files[i].name); if(k) from=LOT.files[i].name; }
+  if(k){
+    sel.value=k.m;
+    if(!ys.querySelector('option[value="'+k.y+'"]')){ var o2=document.createElement("option"); o2.value=k.y; o2.textContent=k.y; ys.appendChild(o2); }
+    ys.value=k.y;
+    $("mhint").innerHTML="Proposé d'après le nom du fichier <b>"+esc(from)+"</b> — vérifiez.";
+  } else {
+    sel.value=""; ys.value=String(cy);
+    $("mhint").textContent="Le nom des fichiers ne dit pas le mois : choisissez-le pour continuer.";
+  }
+  updateGo();
+  $("prep").style.display="";
+}
+function updateGo(){
+  var n=selectedRows().length, name=outName();
+  $("outname").textContent=name||"—";
+  $("askmonth").className="askmonth"+(name?" ok":"");
+  if(!name){ $("go").textContent="Choisissez le mois des exports pour continuer"; $("go").disabled=true; }
+  else { $("go").textContent="Extraire les "+fmt(n)+" lignes retenues"; $("go").disabled=!n; }
+  if(RES) $("dl-lab").textContent="Télécharger "+(name||"");
+}
+
+/* ---- Extraction ---- */
+function extract(){
+  var rows=selectedRows();
+  progress(30,"Nettoyage de "+fmt(rows.length)+" lignes…");
+  setTimeout(function(){
+    var markers=Object.create(null), system=0, texts=[], i;
+    // 1. marqueurs et annonces du serveur vocal
+    for(i=0;i<rows.length;i++){
+      var found=[];
+      var t=String(rows[i].v).replace(MARKER_RE,function(m){ found.push(m.toLowerCase()); return " "; }).replace(/\s+/g," ").trim();
+      if(!t||!/[A-Za-zÀ-ÿ0-9]/.test(t)){ var key=found[0]||"#marqueur#"; markers[key]=(markers[key]||0)+1; continue; }
+      if(SYSTEM_RE.test(strip(t).replace(/[^a-z0-9' ]/g," ").replace(/\s+/g," "))){ system++; continue; }
+      texts.push(t);
+    }
+    progress(60,"Recherche des données personnelles…");
+    setTimeout(function(){
+      // 2. mise de côté
+      var check=makeChecker(texts), kept=[], qmap=Object.create(null), qlist=[];
+      for(var j=0;j<texts.length;j++){
+        var why=check(texts[j]);
+        if(!why.length){ kept.push(mask(texts[j])); continue; }
+        var q=qmap[texts[j]];
+        if(!q){ q=qmap[texts[j]]={v:texts[j],c:0,why:why,masked:mask(texts[j]),back:false}; qlist.push(q); }
+        q.c++;
+      }
+      qlist.sort(function(a,b){ return b.c-a.c||a.v.localeCompare(b.v); });
+      var mtot=0; for(var mk in markers) mtot+=markers[mk];
+      RES={read:totalRead(),typed:rows.length,markers:markers,mtot:mtot,system:system,kept:kept,quarantine:qlist,
+           qtot:texts.length-kept.length};
+      progress(null);
+      qFilter="tous"; qPage=40;
+      renderResult();
+      $("result").style.display="";
+      $("result").scrollIntoView({behavior:"smooth",block:"start"});
+      try{ fetch("/.netlify/functions/track",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:"extraction-verbatims"})}).catch(function(){}); }catch(e){}
+    },20);
+  },20);
+}
+function totalRead(){ var t=0; LOT.files.forEach(function(f){ t+=f.total||0; }); return t; }
+function backCount(){ var n=0; RES.quarantine.forEach(function(q){ if(q.back) n+=q.c; }); return n; }
+function finalCount(){ return RES.kept.length+backCount(); }
+
+function renderResult(){
+  var R=RES, back=backCount(), fin=finalCount(), asideNow=R.qtot-back;
+  $("res-strip").textContent=fmt(fin)+" verbatims dans la liste · "+fmt(asideNow)+" mis de côté";
+  var steps=[
+    {t:"Lignes lues",s:fmt(LOT.files.length)+" fichier"+(LOT.files.length>1?"s":""),v:R.read},
+    {t:"Paroles de clients",s:LOT.cols&&LOT.cols.t>-1?"types cochés":"liste fournie",v:R.typed,
+     drop:R.read-R.typed,dl:LOT.cols&&LOT.cols.t>-1?"autres types : contrôle des références, annonces…":"cellules vides"},
+    {t:"Sans marqueurs",s:"ni annonces du serveur vocal",v:R.typed-R.mtot-R.system,
+     drop:R.mtot+R.system,dl:"marqueurs du bot et annonces"},
+    {t:"Liste propre",s:"prête à analyser",v:fin,last:true,
+     drop:asideNow,dl:"mis de côté — données personnelles possibles"}
+  ];
+  var f=$("funnel"), h="";
+  steps.forEach(function(st){
+    if(st.drop) h+='<div class="frow"><span></span><span class="fdrop">− '+fmt(st.drop)+" "+esc(st.dl)+"</span></div>";
+    h+='<div class="frow'+(st.last?" last":"")+'"><span class="t">'+esc(st.t)+"<small>"+esc(st.s)+'</small></span><span class="bar"><i data-w="'+(R.read?100*st.v/R.read:0)+'"></i></span><span class="v">'+fmt(st.v)+"</span></div>";
+  });
+  f.innerHTML=h;
+  setTimeout(function(){ var b=f.querySelectorAll(".bar i"); for(var i=0;i<b.length;i++) b[i].style.width=b[i].getAttribute("data-w")+"%"; },30);
+
+  $("dl-lab").textContent="Télécharger "+outName();
+  $("dl-txt").innerHTML="<b>"+fmt(fin)+" verbatims</b>, un par ligne, dans une seule colonne"+
+    (back?", dont "+fmt(back)+" réintégré"+(back>1?"s":"")+" après relecture":"")+
+    ". Glissez ce fichier dans l'artefact « Motifs d'appel » : son nom suffit à reconnaître le mois.";
+
+  // marqueurs
+  var mk=[], k; for(k in R.markers) mk.push([k,R.markers[k]]);
+  mk.sort(function(a,b){return b[1]-a[1];});
+  var mh="";
+  if(mk.length||R.system){
+    mh='<div class="lab" style="margin-top:28px">Retiré de la liste</div><table class="tbl"><thead><tr><th>Ligne</th><th>Ce que c\'est</th><th style="text-align:right">Occurrences</th></tr></thead><tbody>';
+    mk.forEach(function(e){ mh+='<tr><td class="kv"><b>'+esc(e[0])+"</b></td><td>"+esc(markerLabel(e[0]))+'</td><td style="text-align:right" class="kv">'+fmt(e[1])+"</td></tr>"; });
+    if(R.system) mh+='<tr><td><b>Annonces du serveur vocal</b></td><td>« Votre appel a été mis en attente… » capté par la transcription</td><td style="text-align:right" class="kv">'+fmt(R.system)+"</td></tr>";
+    mh+="</tbody></table>";
+  }
+  $("markers").innerHTML=mh;
+
+  $("q-lead").innerHTML=R.quarantine.length
+    ? fmt(R.qtot)+" verbatims ("+pct(R.qtot,R.typed-R.mtot-R.system)+") contiennent un nom, une adresse, un code postal ou un nom propre. Ils restent hors du fichier. Si un verbatim est sans risque (un faux positif de la transcription), réintégrez-le : il ira dans le fichier sous sa forme masquée."
+    : "Aucun verbatim ne ressemble à une donnée personnelle dans ce lot.";
+  renderQuarantine();
+}
+var REASONS=["tous","nom propre","nom","adresse","code postal"];
+function renderQuarantine(){
+  var R=RES, fb=$("rfilters");
+  fb.innerHTML="";
+  if(R.quarantine.length){
+    REASONS.forEach(function(r){
+      var n=0;
+      R.quarantine.forEach(function(q){ if(r==="tous"||q.why.some(function(w){return w.k===r;})) n+=q.c; });
+      if(!n&&r!=="tous") return;
+      var b=document.createElement("button"); b.type="button";
+      b.textContent=(r==="tous"?"Tous":r.charAt(0).toUpperCase()+r.slice(1))+" · "+fmt(n);
+      b.setAttribute("aria-pressed",String(qFilter===r));
+      b.onclick=function(){ qFilter=r; qPage=40; renderQuarantine(); };
+      fb.appendChild(b);
+    });
+  }
+  var list=R.quarantine.filter(function(q){ return qFilter==="tous"||q.why.some(function(w){return w.k===qFilter;}); });
+  var ul=$("qlist"); ul.innerHTML="";
+  if(!list.length){ ul.innerHTML='<li><span class="empty">Rien à relire.</span></li>'; $("more").style.display="none"; return; }
+  list.slice(0,qPage).forEach(function(q){
+    var li=document.createElement("li"); if(q.back) li.className="back";
+    var v=document.createElement("span"); v.className="v";
+    v.innerHTML=highlight(q.v,q.why)+'<span class="prev">'+(q.back?"✓ dans le fichier : ":"si réintégré : ")+esc(q.masked)+"</span>";
+    var why=document.createElement("span"); why.className="why";
+    why.innerHTML=(q.c>1?'<span class="c">×'+fmt(q.c)+"</span>":"")+q.why.map(function(w){ return "<span>"+esc(w.k)+"</span>"; }).join("");
+    var b=document.createElement("button"); b.type="button";
+    b.textContent=q.back?"Retirer":"Réintégrer";
+    b.onclick=function(){ q.back=!q.back; renderResult(); };
+    li.appendChild(v); li.appendChild(why); li.appendChild(b);
+    ul.appendChild(li);
+  });
+  $("more").style.display=list.length>qPage?"block":"none";
+}
+function highlight(s,why){
+  var spans=[];
+  why.forEach(function(w){
+    var i=s.indexOf(w.hit); if(i>-1) spans.push([i,i+w.hit.length]);
+  });
+  spans.sort(function(a,b){return a[0]-b[0];});
+  var out="", pos=0;
+  spans.forEach(function(sp){
+    if(sp[0]<pos) return;
+    out+=esc(s.slice(pos,sp[0]))+"<mark>"+esc(s.slice(sp[0],sp[1]))+"</mark>"; pos=sp[1];
+  });
+  return out+esc(s.slice(pos));
+}
+
+/* ---- Fichier de sortie : une colonne, un verbatim par ligne, sans en-tête ----
+   Sans en-tête, parce que l'analyse compte chaque cellule comme une réponse. */
+function download(){
+  if(!outName()){ $("askmonth").scrollIntoView({behavior:"smooth",block:"center"}); $("m-month").focus(); return; }
+  var lines=RES.kept.slice();
+  RES.quarantine.forEach(function(q){ if(q.back) for(var i=0;i<q.c;i++) lines.push(q.masked); });
+  var wb=new ExcelJS.Workbook();
+  var ws=wb.addWorksheet("Verbatims");
+  ws.getColumn(1).width=110;
+  for(var i=0;i<lines.length;i++) ws.addRow([lines[i]]);
+  $("dl").disabled=true; $("dl-lab").textContent="Préparation du fichier…";
+  wb.xlsx.writeBuffer().then(function(buf){
+    var blob=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(blob); a.download=outName();
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(a.href); },3000);
+    $("dl").disabled=false; $("dl-lab").textContent="Télécharger "+outName();
+  }).catch(function(e){
+    $("dl").disabled=false; $("dl-lab").textContent="Télécharger "+outName();
+    msg("err","<b>Le fichier n'a pas pu être créé.</b> "+esc(e&&e.message||""));
+  });
+}
+
+/* ---- Branchements ---- */
+var drop=$("drop"), input=$("file");
+drop.onclick=function(e){ if(e.target.id!=="pick") input.click(); };
+$("pick").onclick=function(e){ e.stopPropagation(); input.click(); };
+input.onchange=function(){ if(input.files&&input.files.length) handleFiles(input.files); input.value=""; };
+["dragenter","dragover"].forEach(function(ev){ document.addEventListener(ev,function(e){ e.preventDefault(); drop.className="drop over"; }); });
+["dragleave","drop"].forEach(function(ev){ document.addEventListener(ev,function(e){ e.preventDefault(); if(ev==="drop"||e.target===drop) drop.className="drop"; }); });
+document.addEventListener("drop",function(e){ var fs=e.dataTransfer&&e.dataTransfer.files; if(fs&&fs.length) handleFiles(fs); });
+$("m-month").onchange=function(){
+  var m=Number($("m-month").value);
+  if(m&&!yearTouched){
+    var y=yearFor(m), ys=$("m-year");
+    if(ys.querySelector('option[value="'+y+'"]')) ys.value=y;
+  }
+  $("mhint").textContent=m?"":"Choisissez le mois pour continuer.";
+  updateGo();
+};
+$("m-year").onchange=function(){ yearTouched=true; updateGo(); };
+$("go").onclick=function(){ $("result").style.display="none"; extract(); };
+$("dl").onclick=download;
+$("more").onclick=function(){ qPage+=40; renderQuarantine(); };
+
+})();
+</script>
+</body>
+</html>

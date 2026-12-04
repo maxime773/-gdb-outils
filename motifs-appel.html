@@ -202,17 +202,17 @@
   <section class="tool-hero">
     <span class="eyebrow">DATA · 05</span>
     <h1>Motifs d'appel — vocal bot</h1>
-    <p>Déposez l'export des réponses des clients à la question d'accueil du vocal bot. L'outil classe chaque verbatim, dresse le portrait du mois, le compare aux mois précédents et fait ressortir les scénarios à jouer — avec un moteur de recherche sur tous les verbatims conservés.</p>
+    <p>Déposez la liste du mois produite par « Extraction des verbatims ». L'outil classe chaque verbatim, dresse le portrait du mois, le compare aux mois précédents et fait ressortir les scénarios à jouer. L'historique est partagé : tout le monde voit les mêmes mois, avec un moteur de recherche sur tous leurs verbatims.</p>
   </section>
 
   <div class="panel">
-    <div class="panel-strip"><span class="k">TRAITEMENT</span> local · aucun envoi réseau · les verbatims restent sur ce poste</div>
+    <div class="panel-strip" id="strip"><span class="k">TRAITEMENT</span> dans le navigateur</div>
     <div class="panel-body">
 
       <div class="drop" id="drop">
         <div class="drop-icon">🎧</div>
         <div class="drop-title">Déposez les exports du mois</div>
-        <div class="drop-hint">.xlsx ou .csv — déposez les 8 exports du mois d'un coup. L'outil isole la colonne du verbatim, filtrée sur le type, et ne lit aucune autre colonne.</div>
+        <div class="drop-hint">.xlsx ou .csv — la liste <b>verbatims-mois-année.xlsx</b> produite par « Extraction des verbatims », ou directement les exports Dydu du mois. Les verbatims qui ressemblent à des données personnelles sont mis de côté avant tout enregistrement.</div>
         <button class="link-btn" id="pick" type="button">ou choisir un fichier</button>
         <input type="file" id="file" accept=".xlsx,.xlsm,.csv" multiple hidden />
       </div>
@@ -244,6 +244,7 @@
           <h4 style="margin:22px 0 6px">Ce que les clients ont demandé</h4>
           <p class="drop-hint" style="margin-bottom:16px">Chaque bande vaut une famille de motifs, à la taille de son volume ; la couleur dit ce que le bot peut en faire. Cliquez pour le détail et les vraies formulations.</p>
           <div class="legend" id="legend"></div>
+          <p class="drop-hint" id="noisenote" style="margin:-2px 0 12px"></p>
           <div class="spectrum" id="spectrum"></div>
           <div class="split">
             <ol class="rank" id="rank"></ol>
@@ -328,7 +329,7 @@
    ==================================================================== */
 var RULES = [
 ["Refus de reformulation","Le bot a mal compris, le client corrige","^(pas du tout|c'est pas ca|c'est pas cela|ce n'est pas ca|j'ai pas compris|je n'ai pas compris|j'ai rien compris|vous n'avez pas compris|vous avez mal compris|vous comprenez pas|non merci)\\b|^(ah |mais |bah |ben |euh )?non[, ]+(non|c'est pas|ce n'est pas|pas ca|pas du tout|j'ai pas|je n'ai pas|vous n'avez pas|mal compris)|pas ce que j'ai dit|j'ai pas dit ca|je n'ai pas dit ca|ce n'est pas ce que"],
-["Hors sujet / bruit","Réponse vide ou inaudible","mis en attente|ne quittez pas|dtmf|^\\s*(non non|non c'est pas ca|ouais|je je souhaite|bonjour je souhaite|au revoir|attendez|attends|c'est bon|c'est ca|alors|okay|um|uh non|ah oui|oui allo|allo allo|je|un|tout|autre|c'est pour|je souhaite un|je souhaite le|s'il vous plait|madame|papa|parce que|alors non|tant pis|[0-9 ]+|non|oui|allo|uh|euh|hum|ok|d'accord|bonjour|merci|1|2|3|0|je souhaite|je voudrais|je veux|ah|quoi|pardon|hein|non ah|voila|c'est quoi ce truc|qu'est ce qu'il te demande|raymond|je souhaite discuter)\\s*$"],
+["Hors sujet / bruit","Réponse vide ou inaudible","mis en attente|ne quittez pas|dtmf|^\\s*(non non|non c'est pas ca|ouais|je je souhaite|bonjour je souhaite|au revoir|attendez|attends|c'est bon|c'est ca|alors|okay|um|uh non|ah oui|oui allo|allo allo|je|un|tout|autre|c'est pour|je souhaite un|je souhaite le|s'il vous plait|madame|papa|parce que|alors non|tant pis|[0-9 ]+|non|oui|allo|uh|euh|hum|ok|d'accord|bonjour|merci|1|2|3|0|je souhaite|je voudrais|je veux|ah|quoi|pardon|hein|non ah|voila|c'est quoi ce truc|qu'est ce qu'il te demande|raymond|je souhaite discuter|gaz de bordeaux|le gaz de bordeaux|c'est gaz de bordeaux|bonjour gaz de bordeaux)\\s*$"],
 ["Urgence / sécurité","Odeur ou fuite de gaz","odeur|fuite|ca sent le gaz|sent le gaz"],
 ["Concurrent / erreur d'aiguillage","Client d'un autre fournisseur ou GRDF/Enedis","\\bedf\\b|engie|total ?energ|enedis|grdf|regaz|\\bregie\\b|eni\\b|ekwateur|vattenfall|mint|octopus|ohm|plum|sowee"],
 ["Dépannage / incident","Coupure, panne, plus de gaz ou d'électricité","coupure|eau chaude|rupture|depann|souci lie a mon gaz|coupe|panne|plus de gaz|pas de gaz|plus d'electricite|pas d'electricite|plus de courant|pas de courant|electricite ne fonctionne|ne fonctionne|marche plus|disjonct|sans gaz|sans electricite|retablissement|retablir|remise en service"],
@@ -349,10 +350,10 @@ var RULES = [
 ["Mise en service / ouverture","Ouverture de compteur, mise en service","ouvrir une ligne|ouvrir 1 1 compte|activ|mettre le gaz|remettre le gaz|remise du gaz|remise en route|mise en route|allumer gaz|reinstall|installation.*compteur|installer.*compteur|poser.*compteur|installation gaz|mettre le compteur|remettre le compteur|reactivation|gaz a mon nom|alimentation gaz|mettre en route"],
 ["Rappel / suivi","Suivi de dossier, courrier, rappel reçu","suivi|dossier|rappelle|rappeler|promesse de rappel|courrier|on m'a appele|on vient de m'appeler|vous qui m'appelle|m'a appele|nouvelles|je viens de recevoir|bien ete recu|recu|reponse a"],
 ["Rendez-vous / intervention","Rendez-vous technicien, intervention","rendez|rdv|technicien|intervention|passage"],
-["Souscription / nouveau client","Souscrire, nouveau contrat","souscri|changer de fournisseur|changement de fournisseur|changement fournisseur|adher|adhesion|inscrire|creer un compte|nouveau contrat|ouvrir un contrat|ouverture de contrat|ouverture d'un contrat|ouverture, contrat|ouvrir un compte|ouverture de compte|nouveau client|abonnement|abonner|devenir client|prendre un contrat|faire un contrat|contrat chez vous|s'inscrire|inscription|creer un contrat|creation de contrat|ouvrir un nouveau|ouverture|souscription|contrat de gaz|contrat gaz|contrat electricite|contrat d'electricite"],
-["Offres & tarifs","Devis, offres, prix, HP-HC","devis|prime cee|cee|simulation|forfait|tarif|prix|offre|heures creuses|heures pleines|\\bhc\\b|\\bhp\\b|kwh|comparer|moins cher|promo|parrain|verte|fixe|indexe|trv|reglemente|option"],
+["Souscription / nouveau client","Souscrire, nouveau contrat","souscri|nouveaux clients|nouvelle cliente|fourniture (de |d')?(gaz|electricite|l'electricite|energie)|changer de fournisseur|changement de fournisseur|changement fournisseur|adher|adhesion|inscrire|creer un compte|nouveau contrat|ouvrir un contrat|ouverture de contrat|ouverture d'un contrat|ouverture, contrat|ouvrir un compte|ouverture de compte|nouveau client|abonnement|abonner|devenir client|prendre un contrat|faire un contrat|contrat chez vous|s'inscrire|inscription|creer un contrat|creation de contrat|ouvrir un nouveau|ouverture|souscription|contrat de gaz|contrat gaz|contrat electricite|contrat d'electricite"],
+["Offres & tarifs","Devis, offres, prix, HP-HC","devis|achats? groupes?|prime cee|cee|simulation|forfait|tarif|prix|offre|heures creuses|heures pleines|\\bhc\\b|\\bhp\\b|kwh|comparer|moins cher|promo|parrain|verte|fixe|indexe|trv|reglemente|option"],
 ["Modification de contrat","Puissance, titulaire, changement de contrat","puissance|kva|changement de nom|changer de nom|titulaire|cotitulaire|modifi|changement de contrat|changer de contrat|changer mon contrat|transfert|succession|deces|decede|changement de|mise a jour"],
-["Espace client / compte","Espace client, identifiants, email, n° client","espace client|espace personnel|compte en ligne|bloque|creer mon compte|mot de passe|identifiant|connexion|connecter|site|application|appli|mail|numero client|reference client|compte client|mon compte|mes coordonnees|coordonnees|numero de telephone"],
+["Espace client / compte","Espace client, identifiants, email, n° client","espace client|espace personnel|creation (de|du|d'un) compte|compte en ligne|bloque|creer mon compte|mot de passe|identifiant|connexion|connecter|site|application|appli|mail|numero client|reference client|compte client|mon compte|mes coordonnees|coordonnees|numero de telephone"],
 ["Entretien / services","Chaudière, entretien, travaux","chaudiere|entretien|ramonage|travaux|maintenance|cuisiniere|chauffe eau|pompe a chaleur|panneau|solaire|borne|isolation|robinet|bouchon|cle de fermeture"],
 ["Demande de conseiller","Parler à un conseiller","conseil|relation client|concile|quelqu'un|humain|personne physique|operateur|operatrice|service client|standard|agent|interlocut|en relation|joindre|parler|discuter"],
 /* --- Rattrapage : motifs réels que les règles précises avaient laissé passer.
@@ -367,13 +368,15 @@ var RULES = [
 ["Demande de conseiller","Parler à un conseiller","gestionnaire de compte|service commercial|service technique|un responsable|la direction"],
 
 ["Contrat (flou)","Question générique sur le contrat","contrat|contr\\b|contraste|contra\\b|mon contrat"],
-["Énergie seule (flou)","Mot « gaz », « électricité » ou « compteur » seul","^\\s*(le |la |mon |du )?(gaz|electricite|compteur( de gaz| gaz| electrique)?)\\s*$"],
+["Énergie seule (flou)","Mot « gaz », « électricité » ou « compteur » seul","^\\s*(le |la |mon |du )?(gaz|gas|gaff|gaf|gol|gave|gap|gage|gain|gad|daz|gaze|electricite|compteur( de gaz| gaz| electrique)?)\\s*$"],
 ["Renseignement (flou)","Demande d'information générique","renseign|information|question|savoir|info"],
 
 /* --- Qualification du reste : au lieu d'un fourre-tout « non compris »,
        on nomme le type d'échec, qui n'appelle pas le même correctif. --- */
 ["Changement (flou)","Le client veut changer, sans dire quoi","^(je (souhaite|voudrais|veux|souhaiterais)[ e]*)?(un |une |le |la |de )?(changement|changer|modifier|modification)\\b"],
-["Réponse tronquée","Le client a été coupé avant de dire l'objet","^(je (souhaite|voudrais|veux|cherche|souhaiterais|desire)|j'aimerais|j'appelle|je vous appelle|c'est pour|il faut|il faudrait|j'ai besoin|je dois|je viens)([ ']+(un|une|le|la|les|des|de|d'|a|avoir|savoir|faire|connaitre|verifier|demander|poser|obtenir|prendre))*$"]
+["Réponse tronquée","Le client a été coupé avant de dire l'objet","^(je (souhaite|voudrais|veux|cherche|souhaiterais|desire)|j'aimerais|j'appelle|je vous appelle|c'est pour|il faut|il faudrait|j'ai besoin|je dois|je viens)([ ']+(un|une|le|la|les|des|de|d'|a|avoir|savoir|faire|connaitre|verifier|demander|poser|obtenir|prendre))*$"],
+["Réponse à une question du bot","Le client répond à une relance, pas à « la raison de votre appel »","^(oui|non|ben|bah|euh|alors)?[, ]*(les deux|les 2|le 2|et 2|et les deux|tous les deux|les deux energies|les 2 energies)$|^(oui|non)[, ]+(oui|non|gaz|le gaz|electricite|l'electricite|pour le gaz|pour l'electricite|c'est ca|exactement|tout a fait|voila|merci|d'accord)$|^(je (ne )?sais (pas|plus)|j'en sais rien|aucune idee|je ne sais pas trop)$|\\b(repeter|repetez|redire|redites)\\b"],
+["Agacement envers le bot","Insulte ou énervement, sans motif","\\b(putain|merde|ta gueule|connard|connasse|chier|bordel|enfoire|abruti|debile|ras le bol|j'en ai marre|machine de merde|robot de merde)\\b"]
 ];
 
 /* Étage 0 du nettoyage : ces lignes ne sont pas des réponses de clients.
@@ -393,7 +396,7 @@ var MARKER_LABELS={
 /* Nommé « mot isolé » plutôt que « non compris » : un seul mot, aucun motif reconnu. */
 var MONO_FAM=["Mot isolé non reconnu","Un seul mot, aucun motif reconnu"];
 /* À incrémenter dès qu'une règle change : les mois déjà enregistrés sont alors recalculés. */
-var RULES_VERSION=2;
+var RULES_VERSION=3;
 
 var SUBS = {
 "Souscription / nouveau client":[["Gaz précisé","\\bgaz|gas|gaff"],["Électricité précisée","electri|courant"],["Nouveau logement","emmenag|nouvel|nouveau logement|appartement|maison"],["Changement de fournisseur","fournisseur"],["Devis","devis"]],
@@ -419,18 +422,22 @@ var GROUPS = {
   self:{label:"Selfcare possible", color:"#0B3A67"},
   qual:{label:"À qualifier puis orienter", color:"#2C6DA3"},
   human:{label:"Conseiller ou message dédié", color:"#EF7D00"},
-  vague:{label:"À reformuler", color:"#9CA9B6"}
+  vague:{label:"À préciser", color:"#9CA9B6"},
+  noise:{label:"Sans information sur le motif", color:"#CBD3DC"}
 };
+/* Familles « sans information » : elles ne disent rien de la raison de l'appel
+   (bruit, non compris, réponses aux relances du bot…). Elles sont exclues de la
+   synthèse des motifs, mais restent comptées dans la qualité d'écoute. */
 var FAM = {
   "Souscription / nouveau client":["qual","Souscription"],
   "Facturation":["human","Facturation"],
   "Paiement":["self","Paiement"],
   "Demande de conseiller":["human","Conseiller sans motif"],
   "Résiliation":["qual","Résiliation"],
-  "Non classé":["vague","Non compris"],
+  "Non classé":["noise","Non compris"],
   "Contrat (flou)":["vague","« Contrat » flou"],
   "Mensualisation / échéancier":["self","Échéancier"],
-  "Hors sujet / bruit":["vague","Bruit / hors sujet"],
+  "Hors sujet / bruit":["noise","Bruit / hors sujet"],
   "Mise en service / ouverture":["qual","Mise en service"],
   "Déménagement":["qual","Déménagement"],
   "Offres & tarifs":["qual","Offres & tarifs"],
@@ -446,10 +453,12 @@ var FAM = {
   "Énergie seule (flou)":["vague","« Gaz » seul"],
   "Concurrent / erreur d'aiguillage":["human","Autre fournisseur"],
   "Urgence / sécurité":["human","Fuite de gaz"],
-  "Refus de reformulation":["vague","Refus de reformulation"],
+  "Refus de reformulation":["noise","Refus de reformulation"],
   "Changement (flou)":["vague","« Changer » flou"],
-  "Réponse tronquée":["vague","Réponse tronquée"],
-  "Mot isolé non reconnu":["vague","Mot isolé"]
+  "Réponse tronquée":["noise","Réponse tronquée"],
+  "Mot isolé non reconnu":["noise","Mot isolé"],
+  "Réponse à une question du bot":["noise","Réponse à une relance"],
+  "Agacement envers le bot":["noise","Agacement"]
 };
 
 var SCEN = [
@@ -523,7 +532,7 @@ var SCEN = [
   flow:[["Compter ces cas par scénario","Avec Dydu, savoir quelle intention venait d'être proposée : c'est la mesure directe des fausses détections."],["Reprendre la main une fois","Relance par choix fermés plutôt qu'une deuxième reformulation libre."],["Transférer au second échec","Avec les deux réponses du client en trace."]],
   variants:["Les « non » secs comptent dans Bruit : vérifier avec Dydu quelle question les précède."]},
  {id:"bruit",prio:0,title:"Bruit, mots isolés, réponses coupées",outcome:"À analyser",sub:"Ce que le bot n'a pas pu exploiter",
-  parts:[["Hors sujet / bruit",null],["Non classé",null],["Mot isolé non reconnu",null],["Réponse tronquée",null]],
+  parts:[["Hors sujet / bruit",null],["Non classé",null],["Mot isolé non reconnu",null],["Réponse tronquée",null],["Réponse à une question du bot",null],["Agacement envers le bot",null]],
   triggers:["non","allô","voiture","je souhaite avoir","saturation"],
   flow:[["Réponses tronquées","Le client a été coupé avant de dire l'objet : regarder le délai de fin de parole avec Dydu."],["Mots isolés","Un seul mot, inconnu du lexique : les plus fréquents alimentent les exemples lexicaux."],["Bruit et marqueurs","Les marqueurs techniques sont déjà écartés du comptage, voir l'onglet Nettoyage."]],variants:[]}
 ];
@@ -540,7 +549,7 @@ var DEMO_LINES=["Facture.","Parler à un conseiller.","Je déménage.","Résilia
 var $=function(id){return document.getElementById(id);};
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function fmt(n){return Number(n).toLocaleString("fr-FR");}
-function pct(n,d){return d?(100*n/d).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %":"—";}
+function pct(n,d){ if(!d) return "—"; var v=100*n/d; if(n>0&&v<0.05) return "< 0,1 %"; return v.toLocaleString("fr-FR",{maximumFractionDigits:1})+" %"; }
 function pct1(n,d){return d?(100*n/d).toLocaleString("fr-FR",{minimumFractionDigits:1,maximumFractionDigits:1})+" %":"—";}
 function ptDelta(d){var r=Math.round(d*10)/10; if(r===0) return "="; return (r>0?"+":"")+r.toLocaleString("fr-FR",{minimumFractionDigits:1,maximumFractionDigits:1});}
 function strip(s){return String(s).normalize?String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase():String(s).toLowerCase();}
@@ -636,6 +645,17 @@ function groupTotal(agg,g){
 function famList(agg){
   var a=[]; for(var f in agg.fam){ if(agg.fam[f].n>0) a.push([f,agg.fam[f]]); }
   a.sort(function(x,y){return y[1].n-x[1].n;}); return a;
+}
+/* Synthèse : par défaut, sans les familles « sans information ».
+   Toutes les parts de la synthèse se calculent alors sur cette base. */
+var showNoise=false;
+try{ showNoise=localStorage.getItem("motifs-showNoise")==="1"; }catch(e){}
+function isNoise(f){ return famGroup(f)==="noise"; }
+function baseN(agg){ return showNoise?agg.n:agg.n-groupTotal(agg,"noise"); }
+function synthList(agg){ return famList(agg).filter(function(e){ return showNoise||!isNoise(e[0]); }); }
+function unusable(agg){
+  var cons=agg.fam["Demande de conseiller"]?agg.fam["Demande de conseiller"].n:0;
+  return groupTotal(agg,"vague")+groupTotal(agg,"noise")+cons;
 }
 
 /* ====================================================================
@@ -757,6 +777,104 @@ function rawFromCells(cells){
   }
   return out;
 }
+/* ---- Mise de côté des verbatims à données personnelles ----
+   Même règle que l'outil « Extraction des verbatims » : un nom, une adresse,
+   un code postal ou un nom propre font mettre tout le verbatim de côté.
+   On juge le texte BRUT, avant masquage : une fois « Monsieur Bricout » devenu
+   « [nom] », le prénom qui suit passerait inaperçu. Rien de ce qui est mis de
+   côté n'est enregistré, ni sur ce poste ni dans l'historique partagé. */
+var Q_ADDR=/\b(\d{1,4}|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s?(bis|ter|quater)?\s?(rue|avenue|boulevard|impasse|chemin|passage|place|route|cours|quai|all[ée]e|lotissement|r[ée]sidence)\b/i;
+var Q_STREET=/\b(rue|avenue|boulevard|impasse|chemin|allée|allee|lotissement|résidence|residence|passage)\s+(de |du |des |de la |d'|l')?[A-ZÀ-Ý]/;
+var Q_NAME=/\b(monsieur|madame|mademoiselle|mme\.?|mlle\.?)\s+([A-Za-zÀ-ÿ'’-]+)/gi;
+var Q_SELF=/\b(je m['’ ]?appelle|mon nom est|mon nom c'est|c'est monsieur|c'est madame|je suis monsieur|je suis madame)\b/i;
+var Q_CP=/\b(?:0[1-9]|[1-8]\d|9[0-5])\d{3}\b/;
+var OK_CAP=(function(){
+  var w=("gaz gas bordeaux edf engie enedis grdf linky gazpar total totalenergies dydu internet france caf ccas cee trv "+
+   "kwh kva ok allo je monsieur madame mademoiselle oui non bonjour bonsoir merci rib sepa pdl pce iban gdb eni ekwateur "+
+   "vattenfall octopus mint ohm plum sowee ilek mega gironde aquitaine metropole cb visa mastercard paypal google apple "+
+   "sms mail email cheque energie energy hopital noel paques toussaint").split(" ");
+  var o=Object.create(null); for(var i=0;i<w.length;i++) o[w[i]]=1; return o;
+})();
+function lowerVocab(items){
+  // items : [{t, c}] — chaque mot en minuscules compte autant de fois que sa formulation
+  var seen=Object.create(null);
+  for(var i=0;i<items.length;i++){
+    var parts=items[i].t.split(/[\s,;:.!?…«»"()]+/), c=items[i].c||1;
+    for(var j=0;j<parts.length;j++){
+      var raw=parts[j]; if(!raw||raw.length<3) continue;
+      if(/^[a-zà-ÿ]/.test(raw)){ var k=strip(raw.replace(/['’].*$/,"")); seen[k]=(seen[k]||0)+c; }
+    }
+  }
+  return seen;
+}
+var CAP_WORD=/^[A-ZÀ-Ý][a-zà-ÿ'’]+(-[A-ZÀ-Ý]?[a-zà-ÿ]+)*$/;
+function makeChecker(items){
+  var vocab=lowerVocab(items);
+  function properNoun(s){
+    var sentences=s.split(/[.!?…]+\s*/);
+    for(var a=0;a<sentences.length;a++){
+      var words=sentences[a].trim().split(/\s+/);
+      for(var i=1;i<words.length;i++){
+        var w=words[i].replace(/^[«"'(]+|[»"'),;:]+$/g,"");
+        if(w.length<3||!CAP_WORD.test(w)) continue;
+        var k=strip(w.replace(/['’].*$/,""));
+        if(OK_CAP[k]||NOT_NAME[k]) continue;
+        if((vocab[k]||0)>=2) continue;
+        return w;
+      }
+    }
+    return null;
+  }
+  function titled(s){
+    var m; Q_NAME.lastIndex=0;
+    while((m=Q_NAME.exec(s))){
+      var k=strip(m[2].replace(/[^A-Za-zÀ-ÿ'’-]/g,""));
+      if(k&&!NOT_NAME[k]) return m[0];
+    }
+    return null;
+  }
+  /* Retourne la liste des raisons, chacune avec le passage à surligner. */
+  return function check(s){
+    var r=[], m;
+    if((m=s.match(Q_ADDR))||(m=s.match(Q_STREET))) r.push({k:"adresse",hit:m[0]});
+    var t=titled(s); if(t) r.push({k:"nom",hit:t});
+    else if((m=s.match(Q_SELF))) r.push({k:"nom",hit:m[0]});
+    var nomask=s.replace(/\S+@\S+/g," ").replace(/(\d[\s.]?){6,}/g," ");
+    if((m=nomask.match(Q_CP))) r.push({k:"code postal",hit:m[0]});
+    var pn=properNoun(s); if(pn) r.push({k:"nom propre",hit:pn});
+    return r;
+  };
+}
+
+/* Cellules du fichier -> verbatims nettoyés, dédoublonnés et masqués [{t,c}].
+   Le texte brut ne sert qu'au jugement ci-dessus : il n'est jamais conservé. */
+function prepareRaw(cells){
+  var seen=Object.create(null), items=[], i;
+  for(i=0;i<cells.length;i++){
+    var t=String(cells[i]).replace(/\s+/g," ").trim(); if(!t) continue;
+    if(seen[t]) seen[t].c++; else { seen[t]={t:t,c:1}; items.push(seen[t]); }
+  }
+  var check=makeChecker(items), kept=Object.create(null), raw=[], aside=0, asideU=0;
+  for(i=0;i<items.length;i++){
+    var it=items[i], bare=it.t.replace(MARKER_RE," ").trim();
+    if(bare&&check(bare).length){ aside+=it.c; asideU++; continue; }
+    var m=mask(it.t); if(!m) continue;
+    if(kept[m]) kept[m].c+=it.c; else { kept[m]={t:m,c:it.c}; raw.push(kept[m]); }
+  }
+  return {raw:raw,aside:aside,asideUnique:asideU};
+}
+/* Formulations d'un mois, classées, pour le moteur de recherche (calcul léger). */
+function verbatimsOf(raw){
+  var uniq=Object.create(null), out=[];
+  for(var i=0;i<raw.length;i++){
+    var cnt=raw[i].c||1, m=mask(raw[i].t); if(!m) continue;
+    var cc=cleanCell(m); if(cc.drop) continue;
+    var f=classify(cc.n)[0], key=cc.text.replace(/[\s.?!]+$/,"").trim(), uk=key+"\u0000"+f;
+    if(uniq[uk]) uniq[uk].c+=cnt; else { uniq[uk]={v:key,f:f,c:cnt,w:cc.n?cc.n.split(" ").length:0}; out.push(uniq[uk]); }
+  }
+  out.sort(function(x,y){return y.c-x.c;});
+  return out;
+}
 /* items : [{t:"texte", c:occurrences}] — un fichier donne c=1 par cellule,
    un mois déjà enregistré donne ses verbatims dédoublonnés avec leur compte.
    Tout est pondéré par c, pour que les deux chemins donnent le même résultat. */
@@ -777,7 +895,7 @@ function analyse(items){
     }
     var n=cc.n, res=classify(n); f=res[0];
     if(isRecovered(res[2])) clean.recovered+=cnt;
-    if(famGroup(f)==="vague") clean.residue+=cnt;
+    if(famGroup(f)==="vague"||famGroup(f)==="noise") clean.residue+=cnt;
     if(!fam[f]) fam[f]={n:0,subs:{},top:[],phrases:[]};
     fam[f].n+=cnt; total+=cnt;
     var words=n?n.split(" ").length:0;
@@ -837,7 +955,11 @@ function analyse(items){
 }
 /* Signature du nettoyage : si elle change, les mois enregistrés sont recalculés
    pour rester comparables entre eux. */
-function cleanSignature(){ return RULES_VERSION+"|"+USER_EXCLUDE.join("~"); }
+function cleanSignature(){
+  var h=5381, t=USER_EXCLUDE.join("~");
+  for(var i=0;i<t.length;i++) h=((h*33)^t.charCodeAt(i))>>>0;
+  return RULES_VERSION+"|"+USER_EXCLUDE.length+"|"+h.toString(16);
+}
 
 /* ====================================================================
    5. BASE LOCALE (IndexedDB) — les verbatims restent sur ce poste
@@ -901,6 +1023,71 @@ function dbDel(key){
       tx.oncomplete=function(){res();}; tx.onerror=function(){rej(tx.error);};
     });
   });
+}
+
+/* ====================================================================
+   5 bis. HISTORIQUE PARTAGÉ
+   Les mois sont rangés côté serveur (fonction motifs-data, Netlify Blobs) :
+   tout le monde voit le même historique, et vider son navigateur n'efface rien.
+   Si la fonction ne répond pas (fichier ouvert en local, réseau coupé), l'outil
+   retombe sur la base du navigateur, comme avant.
+   ==================================================================== */
+var FN="/.netlify/functions/motifs-data";
+var REMOTE=false;
+function api(query,body){
+  var opt={method:body?"POST":"GET",headers:{"content-type":"application/json"},cache:"no-store"};
+  if(body) opt.body=JSON.stringify(body);
+  return fetch(FN+(query||""),opt).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){
+      if(!r.ok) throw new Error(j.error||("erreur "+r.status));
+      return j;
+    });
+  });
+}
+function withTimeout(p,ms){
+  return new Promise(function(res,rej){
+    var t=setTimeout(function(){ rej(new Error("délai dépassé")); },ms);
+    p.then(function(v){ clearTimeout(t); res(v); },function(e){ clearTimeout(t); rej(e); });
+  });
+}
+/* Ce qu'on garde en mémoire pour un mois : le résumé tout de suite,
+   les verbatims (raw) seulement quand on en a besoin. */
+function metaOf(rec){
+  return {key:rec.key,label:rec.label,savedAt:rec.savedAt,source:rec.source,sig:rec.sig,aside:rec.aside||0,agg:rec.agg};
+}
+var RemoteStore={
+  name:"partagé",
+  save:function(rec){
+    var body={action:"save",key:rec.key,label:rec.label,source:rec.source,savedAt:rec.savedAt,sig:rec.sig,aside:rec.aside||0,agg:rec.agg,raw:rec.raw};
+    if(JSON.stringify(body).length>5500000) return Promise.reject(new Error("mois trop volumineux pour l'historique partagé"));
+    return api("",body);
+  },
+  loadRaw:function(rec){ return api("?mois="+encodeURIComponent(rec.key)).then(function(j){ return j.raw||[]; }); },
+  del:function(key){ return api("",{action:"delete",key:key}); },
+  setExclusions:function(list){ return api("",{action:"exclusions",exclusions:list}); }
+};
+var LocalStore={
+  name:"local",
+  save:function(rec){ return dbPut(rec); },
+  loadRaw:function(rec){ return Promise.resolve(rawOf(rec)); },
+  del:function(key){ return dbDel(key); },
+  setExclusions:function(list){ return dbSetSetting("exclusions",list); }
+};
+var Store=LocalStore;
+
+/* Charge les verbatims d'un mois s'ils ne sont pas encore là. */
+function ensureData(rec){
+  if(!rec) return Promise.resolve();
+  if(rec.verbatims) return Promise.resolve(rec);
+  if(rec._loading) return rec._loading;
+  rec._loading=Store.loadRaw(rec).then(function(raw){
+    rec.raw=raw; rec.verbatims=verbatimsOf(raw); rec._loading=null; return rec;
+  },function(e){ rec._loading=null; throw e; });
+  return rec._loading;
+}
+function ensureAll(){
+  var ps=[]; for(var k in MONTHS) ps.push(ensureData(MONTHS[k]));
+  return Promise.all(ps);
 }
 
 /* ====================================================================
@@ -976,7 +1163,7 @@ function typeNext(){
    8. RENDU
    ==================================================================== */
 function renderMonths(){
-  var box=$("months"), keys=sortedKeys().reverse(), html='<span class="lab">Mois conservés sur ce poste</span>';
+  var box=$("months"), keys=sortedKeys().reverse(), html='<span class="lab">'+(REMOTE?"Historique partagé":"Mois conservés sur ce poste")+'</span>';
   if(current&&!MONTHS[current.key]) keys.unshift(current.key);
   if(!keys.length) html+='<span class="lab" style="text-transform:none;letter-spacing:0">aucun pour l\'instant</span>';
   box.innerHTML=html;
@@ -989,15 +1176,17 @@ function renderMonths(){
     b.onclick=function(){ showMonth(k); };
     if(saved){
       var x=document.createElement("span");
-      x.className="x"; x.textContent="×"; x.title="Retirer "+lab+" de ce poste";
+      x.className="x"; x.textContent="×"; x.title="Retirer "+lab+(REMOTE?" de l'historique partagé":" de ce poste");
       x.onclick=function(e){
         e.stopPropagation();
-        if(!window.confirm("Retirer "+lab+" ? Les verbatims de ce mois seront effacés de ce poste.")) return;
-        dbDel(k).then(function(){
+        if(!window.confirm(REMOTE
+          ? "Retirer "+lab+" de l'historique partagé ? Il disparaîtra pour tout le monde."
+          : "Retirer "+lab+" ? Les verbatims de ce mois seront effacés de ce poste.")) return;
+        Store.del(k).then(function(){
           delete MONTHS[k];
           if(current&&current.key===k){ current=null; var ks=sortedKeys(); if(ks.length) showMonth(ks[ks.length-1]); else { $("report").style.display="none"; renderMonths(); } }
           else { renderMonths(); refreshFilters(); }
-        });
+        }).catch(function(err){ msg("err","<b>Suppression impossible.</b> "+esc(err.message)); });
       };
       b.appendChild(x);
     }
@@ -1005,9 +1194,8 @@ function renderMonths(){
   });
 }
 function renderKpis(){
-  var a=current.agg, ref=refMonth(), fl=famList(a), first=fl[0];
-  var vague=groupTotal(a,"vague"), cons=a.fam["Demande de conseiller"]?a.fam["Demande de conseiller"].n:0;
-  var unus=vague+cons;
+  var a=current.agg, ref=refMonth(), fl=synthList(a), first=fl[0], base=baseN(a);
+  var unus=unusable(a), noiseN=groupTotal(a,"noise");
   function delta(cur,prev,unit){
     if(prev===null||prev===undefined) return "";
     var d=cur-prev, flat=Math.abs(d)<(unit==="pt"?0.3:0.5);
@@ -1015,11 +1203,11 @@ function renderKpis(){
     var v=unit==="pt"?(d>0?"+":"")+d.toLocaleString("fr-FR",{maximumFractionDigits:1})+" pt":(d>0?"+":"")+fmt(Math.round(d));
     return '<div class="d '+cls+'">'+arrow+" "+v+" vs "+esc(ref.label)+"</div>";
   }
-  var rFirst=ref&&ref.agg.fam[first[0]]?100*ref.agg.fam[first[0]].n/ref.agg.n:null;
-  var rUnus=ref?100*(groupTotal(ref.agg,"vague")+(ref.agg.fam["Demande de conseiller"]?ref.agg.fam["Demande de conseiller"].n:0))/ref.agg.n:null;
+  var rFirst=ref&&ref.agg.fam[first[0]]?100*ref.agg.fam[first[0]].n/baseN(ref.agg):null;
+  var rUnus=ref?100*unusable(ref.agg)/ref.agg.n:null;
   $("kpis").innerHTML=
-    '<div class="kpi"><div class="v">'+fmt(a.n)+'</div><div class="l">réponses analysées, '+fmt(a.unique)+" formulations</div>"+(ref?delta(a.n,ref.agg.n):"")+"</div>"+
-    '<div class="kpi"><div class="v">'+pct(first[1].n,a.n)+'</div><div class="l">« '+esc(famShort(first[0]))+" », premier motif</div>"+(rFirst!==null?delta(100*first[1].n/a.n,rFirst,"pt"):"")+"</div>"+
+    '<div class="kpi"><div class="v">'+fmt(a.n)+'</div><div class="l">réponses analysées, dont '+fmt(a.n-noiseN)+" qui disent un motif</div>"+(ref?delta(a.n,ref.agg.n):"")+"</div>"+
+    '<div class="kpi"><div class="v">'+pct(first[1].n,base)+'</div><div class="l">« '+esc(famShort(first[0]))+" », premier motif</div>"+(rFirst!==null?delta(100*first[1].n/base,rFirst,"pt"):"")+"</div>"+
     '<div class="kpi"><div class="v">'+Math.round(a.short*100)+' %</div><div class="l">des réponses en trois mots ou moins</div>'+(ref?delta(a.short*100,ref.agg.short*100,"pt"):"")+"</div>"+
     '<div class="kpi alt"><div class="v">'+pct(unus,a.n)+'</div><div class="l">non exploitables : flou, bruit, incompris ou conseiller sans motif</div>'+(rUnus!==null?delta(100*unus/a.n,rUnus,"pt"):"")+"</div>";
   // Rappel du nettoyage : ces lignes ne sont pas dans le dénominateur ci-dessus.
@@ -1050,13 +1238,15 @@ function showPane(){
   if(pane==="evolution") drawEvoChart();
 }
 function renderMotifs(){
-  var a=current.agg, fl=famList(a), i;
-  if(!selected||!a.fam[selected]) selected=fl[0][0];
+  var a=current.agg, fl=synthList(a), base=baseN(a), i;
+  if(!selected||!a.fam[selected]||(!showNoise&&isNoise(selected))) selected=fl[0][0];
+  if(activeGroup==="noise"&&!showNoise) activeGroup=null;
   var legend=$("legend"); legend.innerHTML="";
   Object.keys(GROUPS).forEach(function(k){
+    if(k==="noise"&&!showNoise) return;
     var tot=groupTotal(a,k), b=document.createElement("button");
     b.type="button"; b.setAttribute("aria-pressed",String(activeGroup===k));
-    b.innerHTML='<span class="dot" style="background:'+GROUPS[k].color+'"></span>'+GROUPS[k].label+" <b>"+pct(tot,a.n)+"</b>";
+    b.innerHTML='<span class="dot" style="background:'+GROUPS[k].color+'"></span>'+GROUPS[k].label+" <b>"+pct(tot,base)+"</b>";
     b.onclick=function(){ activeGroup=(activeGroup===k?null:k); renderMotifs(); };
     legend.appendChild(b);
   });
@@ -1065,9 +1255,9 @@ function renderMotifs(){
     var f=e[0], d=e[1], g=famGroup(f);
     var s=document.createElement("button");
     s.type="button"; s.style.flex=d.n; s.style.background=GROUPS[g].color;
-    s.title=famShort(f)+" : "+fmt(d.n)+" ("+pct(d.n,a.n)+")";
+    s.title=famShort(f)+" : "+fmt(d.n)+" ("+pct(d.n,base)+")";
     s.setAttribute("aria-label",s.title);
-    if(d.n/a.n>0.05) s.innerHTML="<span>"+esc(famShort(f))+"</span>";
+    if(d.n/base>0.05) s.innerHTML="<span>"+esc(famShort(f))+"</span>";
     if(activeGroup&&g!==activeGroup) s.className="dim";
     if(f===selected) s.className=(s.className?s.className+" ":"")+"sel";
     s.onclick=function(){ selected=f; renderMotifs(); };
@@ -1076,13 +1266,14 @@ function renderMotifs(){
     if(activeGroup&&g!==activeGroup) li.className="hide";
     var b=document.createElement("button");
     b.type="button"; if(f===selected) b.className="sel";
-    b.innerHTML='<span class="nm">'+esc(famShort(f))+'</span><span class="vl">'+fmt(d.n)+" · "+pct(d.n,a.n)+'</span><span class="bar"><i style="background:'+GROUPS[g].color+'"></i></span>';
+    b.innerHTML='<span class="nm">'+esc(famShort(f))+'</span><span class="vl">'+fmt(d.n)+" · "+pct(d.n,base)+'</span><span class="bar"><i style="background:'+GROUPS[g].color+'"></i></span>';
     b.onclick=function(){ selected=f; renderMotifs(); };
     li.appendChild(b); rk.appendChild(li);
   });
   if(activeGroup&&famGroup(selected)!==activeGroup){
     for(i=0;i<fl.length;i++){ if(famGroup(fl[i][0])===activeGroup){ selected=fl[i][0]; return renderMotifs(); } }
   }
+  renderNoiseNote(a);
   window.setTimeout(function(){
     var bs=rk.querySelectorAll(".bar i"), max=fl[0][1].n;
     for(var j=0;j<bs.length;j++){
@@ -1092,18 +1283,34 @@ function renderMotifs(){
   },20);
   renderDetail();
 }
+function renderNoiseNote(a){
+  var n=groupTotal(a,"noise"), box=$("noisenote");
+  if(!n){ box.innerHTML=""; return; }
+  box.innerHTML=showNoise
+    ? "Les "+fmt(n)+" réponses sans information sur le motif sont incluses ci-dessous, en gris clair. "
+    : fmt(n)+" réponses ("+pct(n,a.n)+") ne disent rien de la raison de l'appel — bruit, non compris, réponses aux relances du bot — et sont exclues de cette synthèse. ";
+  var b=document.createElement("button");
+  b.type="button"; b.className="link-btn"; b.style.marginTop="0";
+  b.textContent=showNoise?"Les retirer de la synthèse":"Les afficher quand même";
+  b.onclick=function(){
+    showNoise=!showNoise;
+    try{ localStorage.setItem("motifs-showNoise",showNoise?"1":"0"); }catch(e){}
+    renderKpis(); renderMotifs(); renderEvolution(); if(pane==="evolution") drawEvoChart();
+  };
+  box.appendChild(b);
+}
 function renderDetail(){
-  var a=current.agg, f=selected, d=a.fam[f], g=famGroup(f), ref=refMonth();
+  var a=current.agg, f=selected, d=a.fam[f], g=famGroup(f), ref=refMonth(), base=baseN(a);
   var prev=ref&&ref.agg.fam[f]?ref.agg.fam[f].n:null;
   var subs=[]; for(var k in d.subs) subs.push([k,d.subs[k]]);
   subs.sort(function(x,y){return y[1]-x[1];});
   var max=1; subs.forEach(function(s){ if(s[1]>max) max=s[1]; });
   var h='<div class="tag"><span class="dot" style="background:'+GROUPS[g].color+'"></span>'+GROUPS[g].label+"</div>"+
     "<h3>"+esc(famShort(f))+"</h3>"+
-    '<div class="big">'+fmt(d.n)+"<small>"+pct(d.n,a.n)+" des réponses</small></div>";
+    '<div class="big">'+fmt(d.n)+"<small>"+pct(d.n,base)+(showNoise?" des réponses":" des réponses avec un motif")+"</small></div>";
   if(prev!==null){
-    var dd=100*d.n/a.n-100*prev/ref.agg.n;
-    h+='<div class="fineprint" style="margin-top:8px">'+esc(ref.label)+" : "+fmt(prev)+" ("+pct(prev,ref.agg.n)+") · "+(dd>0?"+":"")+dd.toLocaleString("fr-FR",{maximumFractionDigits:1})+" pt</div>";
+    var dd=100*d.n/base-100*prev/baseN(ref.agg);
+    h+='<div class="fineprint" style="margin-top:8px">'+esc(ref.label)+" : "+fmt(prev)+" ("+pct(prev,baseN(ref.agg))+") · "+(dd>0?"+":"")+dd.toLocaleString("fr-FR",{maximumFractionDigits:1})+" pt</div>";
   }
   if(subs.length){
     h+="<h4>Ce que ça recouvre</h4>";
@@ -1137,9 +1344,9 @@ function renderEvolution(){
   var a=current.agg, ref=refMonth();
   if(!ref){ $("evo-body").innerHTML=""; return; }
   $("evo-lead").textContent="Comparaison avec "+ref.label+". Les écarts sont en points de pourcentage : c'est la part de chaque motif qui compte, pas le volume brut, car le nombre d'appels varie d'un mois à l'autre.";
-  var rows=famList(a).map(function(e){
+  var rows=synthList(a).map(function(e){
     var p=ref.agg.fam[e[0]]?ref.agg.fam[e[0]].n:0;
-    return {f:e[0],n:e[1].n,share:100*e[1].n/a.n,pn:p,pshare:100*p/ref.agg.n};
+    return {f:e[0],n:e[1].n,share:100*e[1].n/baseN(a),pn:p,pshare:100*p/baseN(ref.agg)};
   });
   var movers=rows.slice().sort(function(x,y){return Math.abs(y.share-y.pshare)-Math.abs(x.share-x.pshare);}).slice(0,3);
   var keys=sortedKeys(); if(keys.indexOf(current.key)<0) keys.push(current.key);
@@ -1147,7 +1354,7 @@ function renderEvolution(){
   var h='<div class="chartbox"><canvas id="evocanvas"></canvas></div><div class="movers">';
   movers.forEach(function(m){
     var d=m.share-m.pshare, flat=Math.abs(d)<0.3, cls=flat?"flat":(d>0?"up":"down");
-    h+='<div class="mover"><div class="t">'+esc(famShort(m.f))+'</div><div class="d '+cls+'">'+ptDelta(d)+' pt</div><div class="s">'+pct(m.pn,ref.agg.n)+" en "+esc(ref.label)+", "+pct(m.n,a.n)+" ce mois-ci.</div></div>";
+    h+='<div class="mover"><div class="t">'+esc(famShort(m.f))+'</div><div class="d '+cls+'">'+ptDelta(d)+' pt</div><div class="s">'+pct(m.pn,baseN(ref.agg))+" en "+esc(ref.label)+", "+pct(m.n,baseN(a))+" ce mois-ci.</div></div>";
   });
   h+='</div><table class="tbl"><thead><tr><th>Motif</th>';
   keys.forEach(function(k){ h+='<th style="text-align:right">'+esc(k===current.key?current.label:MONTHS[k].label)+"</th>"; });
@@ -1157,7 +1364,7 @@ function renderEvolution(){
     keys.forEach(function(k){
       var agg=(k===current.key)?a:MONTHS[k].agg;
       var v=agg.fam[r.f]?agg.fam[r.f].n:0;
-      h+='<td style="text-align:right;font-family:var(--mono);font-size:12px">'+pct1(v,agg.n)+"</td>";
+      h+='<td style="text-align:right;font-family:var(--mono);font-size:12px">'+pct1(v,baseN(agg))+"</td>";
     });
     var d=r.share-r.pshare, flat=Math.abs(d)<0.3, cls=flat?"flat":(d>0?"up":"down");
     h+='<td style="text-align:right;font-family:var(--mono);font-size:12px" class="'+cls+'"><b>'+ptDelta(d)+"</b></td></tr>";
@@ -1171,7 +1378,7 @@ function drawEvoChart(){
   var a=current.agg;
   var keys=sortedKeys(); if(keys.indexOf(current.key)<0) keys.push(current.key);
   keys.sort(); keys=keys.slice(-6);
-  var top=famList(a).slice(0,5);
+  var top=synthList(a).slice(0,5);
   var PAL=["#0B3A67","#EF7D00","#2C6DA3","#F5A623","#6FA8D6"];
   var ds=top.map(function(e,i){
     return {
@@ -1179,7 +1386,7 @@ function drawEvoChart(){
       data:keys.map(function(k){
         var agg=(k===current.key)?a:(MONTHS[k]?MONTHS[k].agg:null);
         if(!agg) return null;
-        return agg.fam[e[0]]?Math.round(1000*agg.fam[e[0]].n/agg.n)/10:0;
+        return agg.fam[e[0]]?Math.round(1000*agg.fam[e[0]].n/baseN(agg))/10:0;
       }),
       borderColor:PAL[i%PAL.length], backgroundColor:PAL[i%PAL.length],
       tension:.25, borderWidth:2, pointRadius:3
@@ -1191,7 +1398,7 @@ function drawEvoChart(){
     options:{responsive:true,maintainAspectRatio:false,
       plugins:{legend:{position:"bottom",labels:{boxWidth:12,font:{size:11}}},
         tooltip:{callbacks:{label:function(c){return c.dataset.label+" : "+String(c.parsed.y).replace(".",",")+" %";}}}},
-      scales:{y:{beginAtZero:true,ticks:{callback:function(v){return v+" %";},font:{size:11}},title:{display:true,text:"part des réponses"}},
+      scales:{y:{beginAtZero:true,ticks:{callback:function(v){return v+" %";},font:{size:11}},title:{display:true,text:"part des réponses avec un motif"}},
               x:{ticks:{font:{size:11}}}}}
   });
 }
@@ -1259,7 +1466,7 @@ function renderEcoute(){
     var el=hist.querySelectorAll("i");
     for(var j=0;j<el.length;j++) el[j].style.height=el[j].getAttribute("data-h")+"%";
   },20);
-  var vague=groupTotal(a,"vague"), cons=a.fam["Demande de conseiller"]?a.fam["Demande de conseiller"].n:0;
+  var vague=groupTotal(a,"vague")+groupTotal(a,"noise"), cons=a.fam["Demande de conseiller"]?a.fam["Demande de conseiller"].n:0;
   var nx=Math.round(100*vague/a.n), nc=Math.round(100*cons/a.n);
   var u=$("units"); u.innerHTML="";
   u.setAttribute("role","img");
@@ -1281,8 +1488,10 @@ function renderEcoute(){
 }
 
 /* ---- onglet Nettoyage ---- */
-var RESIDUE_FAMS=["Refus de reformulation","Réponse tronquée","Mot isolé non reconnu","Changement (flou)","Non classé"];
+var RESIDUE_FAMS=["Réponse à une question du bot","Refus de reformulation","Réponse tronquée","Agacement envers le bot","Mot isolé non reconnu","Changement (flou)","Non classé"];
 var RESIDUE_FIX={
+  "Réponse à une question du bot":"Le client répond à une relance (« les deux », « oui, électricité », « je ne sais pas ») : ce n'est pas la raison de son appel. L'export mêle tous les tours de parole ; ces réponses ne sont pas des motifs.",
+  "Agacement envers le bot":"Juron ou insulte sans motif : un signal d'agacement envers le bot, à suivre d'un mois sur l'autre.",
   "Refus de reformulation":"Le bot avait proposé une intention, le client dit que c'est faux. C'est la mesure directe des fausses détections : à croiser avec Dydu pour savoir quel scénario était proposé.",
   "Réponse tronquée":"Le client a été coupé avant de dire l'objet de son appel. Correctif côté Dydu : allonger le délai de fin de parole.",
   "Mot isolé non reconnu":"Un seul mot, absent du lexique. Les plus fréquents sont les meilleurs candidats à ajouter en exemples lexicaux.",
@@ -1317,6 +1526,10 @@ function renderClean(){
     h+='<p class="fineprint">Ces lignes sortent du dénominateur : les pourcentages de tous les autres onglets portent sur les '+fmt(a.n)+" réponses réellement prononcées. Un marqueur collé à une vraie phrase est retiré, la phrase est conservée.</p>";
   }
 
+  if(current.aside){
+    h+='<p class="fineprint"><b>'+fmt(current.aside)+' verbatim'+(current.aside>1?"s":"")+' mis de côté à l\'import</b> (nom, adresse, code postal ou nom propre) : '+
+       'ils ne figurent nulle part, ni dans ces chiffres ni dans l\'historique. Pour les relire, passez par l\'outil « Extraction des verbatims ».</p>';
+  }
   h+='<h4 style="margin:26px 0 8px">Étage 2 — ce qui résiste, par type d\'échec</h4>';
   h+='<table class="tbl"><thead><tr><th>Type</th><th style="text-align:right;white-space:nowrap">Réponses</th><th style="text-align:right;white-space:nowrap">Part</th><th>Correctif</th></tr></thead><tbody>';
   for(i=0;i<RESIDUE_FAMS.length;i++){
@@ -1337,6 +1550,7 @@ function renderClean(){
 }
 function renderResidueList(){
   var box=$("clean-list"); if(!box) return;
+  if(!current.verbatims){ box.innerHTML='<li><span class="empty">Chargement des verbatims…</span></li>'; return; }
   var list=(current.verbatims||[]).filter(function(v){ return v.f==="Non classé"||v.f===MONO_FAM[0]; }).slice(0,40);
   if(!list.length){ box.innerHTML='<li><span class="empty">Plus rien d\'incompris sur ce mois.</span></li>'; return; }
   box.innerHTML="";
@@ -1373,7 +1587,7 @@ function renderExclusions(){
   });
 }
 function saveExclusions(){
-  dbSetSetting("exclusions",USER_EXCLUDE).catch(function(){});
+  Store.setExclusions(USER_EXCLUDE).catch(function(e){ msg("err","<b>Exclusion non enregistrée.</b> "+esc(e.message)); });
   reanalyseAll(function(){
     if(MONTHS[current.key]) current=MONTHS[current.key];
     else { var r=analyse(current.raw||[]); current.agg=r.agg; current.verbatims=r.verbatims; current.sig=cleanSignature(); }
@@ -1404,7 +1618,7 @@ function refreshFilters(){
     var o=document.createElement("option"); o.value=f; o.textContent=famShort(f); qf.appendChild(o);
   });
   qf.value=keepF||"";
-  qm.innerHTML='<option value="">tous les mois conservés</option>';
+  qm.innerHTML='<option value="">tous les mois</option>';
   keys.slice().reverse().forEach(function(k){
     var o=document.createElement("option"); o.value=k;
     o.textContent=(MONTHS[k]?MONTHS[k].label:current.label); qm.appendChild(o);
@@ -1437,8 +1651,21 @@ function monthsLabel(r){
 function monthsDetail(r){
   return r.months.map(function(m){ return m+" : "+fmt(r.detail[m]); }).join(", ");
 }
+var loadingAll=false;
 function runSearch(reset){
   if(!current) return;
+  // Recherche sur plusieurs mois : on charge d'abord leurs verbatims.
+  var want=$("qm").value, missing=false;
+  for(var mk in MONTHS) if((!want||mk===want)&&!MONTHS[mk].verbatims) missing=true;
+  if(missing){
+    $("scount").textContent="Chargement des verbatims…"; $("vlist").innerHTML=""; $("more").style.display="none";
+    if(!loadingAll){
+      loadingAll=true;
+      (want?ensureData(MONTHS[want]):ensureAll()).then(function(){ loadingAll=false; runSearch(reset); },
+        function(e){ loadingAll=false; $("scount").textContent="Verbatims indisponibles : "+e.message; });
+    }
+    return;
+  }
   if(reset) page=60;
   var raw=$("q").value.trim(), fam=$("qf").value, multi=$("multi").checked;
   var terms=[];
@@ -1520,9 +1747,22 @@ function renderAll(){
   renderMonths(); renderKpis(); renderSubnav(); showPane();
   renderMotifs(); renderEvolution(); renderScen(); renderEcoute(); renderClean();
   refreshFilters(); runSearch(true);
+  startTyping(typingLines());
+  // Les verbatims arrivent après le résumé : on complète ce qui en dépend.
+  var rec=current;
+  if(!rec.verbatims){
+    ensureData(rec).then(function(){
+      if(current!==rec) return;
+      renderResidueList(); runSearch(true); startTyping(typingLines());
+    }).catch(function(e){
+      if(current===rec) msg("err","<b>Verbatims de "+esc(rec.label)+" indisponibles.</b> "+esc(e.message));
+    });
+  }
+}
+function typingLines(){
   var src=[];
-  (current.verbatims||[]).forEach(function(v){ if(src.length<9&&v.w>=2&&v.w<=9) src.push(v.v); });
-  startTyping(src.length?src:DEMO_LINES);
+  (current.verbatims||[]).forEach(function(v){ if(src.length<9&&v.w>=2&&v.w<=9&&!isNoise(v.f)) src.push(v.v); });
+  return src.length?src:DEMO_LINES;
 }
 function showMonth(k){
   if(MONTHS[k]) current=MONTHS[k];
@@ -1658,28 +1898,38 @@ function runAnalysis(cells,names){
   }
   var srcName=(names&&names.length)?(names.length>1?names.length+" fichiers ("+names[0]+"…)":names[0]):(PENDING&&PENDING.names[0])||"fichier";
   var keyName=(names&&names.length)?names[0]:srcName;
-  progress(55,"Classement de "+fmt(cells.length)+" verbatims…");
+  var key=keyFromName(keyName), label=keyLabel(key), existing=MONTHS[key];
+  if(existing&&!window.confirm(label+" est déjà dans "+(REMOTE?"l'historique partagé":"les mois de ce poste")+
+      (existing.savedAt?" (enregistré le "+new Date(existing.savedAt).toLocaleDateString("fr-FR")+")":"")+
+      ".\n\nLe remplacer par ce fichier ?")){
+    msg("warn","Import annulé : "+esc(label)+" reste tel qu'il était.");
+    return;
+  }
+  progress(40,"Mise de côté des données personnelles…");
   setTimeout(function(){
-    var res, raw=rawFromCells(cells);
-    try{ res=analyse(raw); }
-    catch(e){ progress(null); msg("err","<b>Analyse impossible.</b> "+esc(e.message)); return; }
-    var key=keyFromName(keyName), now=new Date().toISOString();
-    current={key:key,label:keyLabel(key),savedAt:null,source:srcName,raw:raw,agg:res.agg,verbatims:res.verbatims,sig:cleanSignature()};
-    progress(85,"Enregistrement sur ce poste…");
-    dbPut({key:key,label:current.label,savedAt:now,source:srcName,sig:cleanSignature(),raw:raw,agg:res.agg,verbatims:res.verbatims})
-      .then(function(){
-        current.savedAt=now; MONTHS[key]=current;
-        progress(null); PENDING=null; renderAll();
-        var dr=res.agg.clean.dropped;
-        msg("warn","<b>"+esc(current.label)+" analysé et conservé sur ce poste</b> — "+fmt(res.agg.n)+" réponses retenues, "+fmt(res.agg.unique)+
-          " formulations"+(dr?", "+fmt(dr)+" ligne"+(dr>1?"s":"")+" écartée"+(dr>1?"s":"")+" du comptage (onglet Nettoyage)":"")+
-          ". Si le mois détecté est faux, retirez-le d'un clic sur la croix et renommez le fichier.");
-        try{ fetch("/.netlify/functions/track",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:"motifs-appel"})}).catch(function(){}); }catch(e){}
-      })
-      .catch(function(){
-        progress(null); PENDING=null; renderAll();
-        msg("warn","<b>"+esc(current.label)+" analysé.</b> La base locale du navigateur n'est pas disponible : ce mois ne sera pas conservé après fermeture de l'onglet.");
-      });
+    var prep, res;
+    try{
+      prep=prepareRaw(cells);
+      progress(65,"Classement de "+fmt(cells.length)+" verbatims…");
+      res=analyse(prep.raw);
+    }catch(e){ progress(null); msg("err","<b>Analyse impossible.</b> "+esc(e.message)); return; }
+    var now=new Date().toISOString();
+    var rec={key:key,label:label,savedAt:now,source:srcName,sig:cleanSignature(),aside:prep.aside,raw:prep.raw,agg:res.agg,verbatims:res.verbatims};
+    current=rec;
+    progress(85,REMOTE?"Enregistrement dans l'historique partagé…":"Enregistrement sur ce poste…");
+    Store.save(rec).then(function(){
+      MONTHS[key]=rec;
+      progress(null); PENDING=null; selected=null; activeGroup=null; renderAll();
+      var dr=res.agg.clean.dropped;
+      msg("warn","<b>"+esc(label)+" analysé et "+(REMOTE?"enregistré dans l'historique partagé":"conservé sur ce poste")+"</b> — "+
+        fmt(res.agg.n)+" réponses retenues"+
+        (dr?", "+fmt(dr)+" ligne"+(dr>1?"s":"")+" technique"+(dr>1?"s":"")+" écartée"+(dr>1?"s":""):"")+
+        (prep.aside?", "+fmt(prep.aside)+" verbatim"+(prep.aside>1?"s":"")+" mis de côté (données personnelles possibles)":"")+".");
+      try{ fetch("/.netlify/functions/track",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:"motifs-appel"})}).catch(function(){}); }catch(e){}
+    }).catch(function(e){
+      progress(null); PENDING=null; selected=null; activeGroup=null; renderAll();
+      msg("err","<b>"+esc(label)+" analysé, mais pas enregistré.</b> "+esc(e.message)+". L'analyse reste affichée tant que l'onglet est ouvert.");
+    });
   },30);
 }
 
@@ -1721,28 +1971,70 @@ function reanalyseAll(onDone){
   var sig=cleanSignature(), todo=[], k;
   for(k in MONTHS) if(MONTHS[k].sig!==sig) todo.push(MONTHS[k]);
   if(!todo.length){ if(onDone) onDone(0); return; }
-  progress(20,"Mise à jour de "+todo.length+" mois avec les règles actuelles…");
-  setTimeout(function(){
-    todo.forEach(function(rec){ recompute(rec); });
-    Promise.all(todo.map(function(rec){ return dbPut(rec).catch(function(){}); })).then(function(){
-      progress(null);
-      if(onDone) onDone(todo.length);
-    });
-  },30);
+  var i=0;
+  (function next(){
+    if(i>=todo.length){ progress(null); if(onDone) onDone(todo.length); return; }
+    var rec=todo[i++];
+    progress(Math.round(10+80*i/todo.length),"Mise à jour de "+rec.label+" avec les règles actuelles ("+i+"/"+todo.length+")…");
+    Store.loadRaw(rec).then(function(raw){
+      var res=analyse(raw);
+      rec.raw=raw; rec.agg=res.agg; rec.verbatims=res.verbatims; rec.sig=sig;
+      // Si l'écriture échoue, le calcul reste valable pour cet affichage.
+      return Store.save(rec).catch(function(){});
+    }).catch(function(){}).then(function(){ setTimeout(next,0); });
+  })();
 }
 
-/* ---- démarrage : réglages puis mois conservés ---- */
-Promise.all([dbGetSetting("exclusions"),dbAll()]).then(function(r){
-  USER_EXCLUDE=r[0]||[];
-  (r[1]||[]).forEach(function(rec){ MONTHS[rec.key]=rec; });
-  var keys=sortedKeys();
-  if(!keys.length){ renderMonths(); return; }
+/* ---- démarrage ---- */
+function setStrip(){
+  $("strip").innerHTML=REMOTE
+    ? '<span class="k">TRAITEMENT</span> dans le navigateur · historique partagé : listes nettoyées uniquement'
+    : '<span class="k">TRAITEMENT</span> local · historique conservé sur ce poste';
+}
+function afterLoad(){
+  if(!sortedKeys().length){ renderMonths(); return; }
   reanalyseAll(function(n){
-    showMonth(sortedKeys()[sortedKeys().length-1]);
-    if(n) msg("warn","<b>Règles de classement mises à jour.</b> "+(n>1?"Les "+n+" mois conservés ont été reclassés":"Le mois conservé a été reclassé")+
-      " pour rester comparables. Voir l'onglet Nettoyage.");
+    var ks=sortedKeys(); showMonth(ks[ks.length-1]);
+    if(n) msg("warn","<b>Règles de classement mises à jour.</b> "+(n>1?"Les "+n+" mois de l'historique ont été reclassés":"Le mois de l'historique a été reclassé")+
+      " pour rester comparables.");
   });
-}).catch(function(){ renderMonths(); });
+}
+function localLeftovers(){
+  // Mois enregistrés sur ce poste avant l'historique partagé : on ne les envoie pas
+  // d'office (ils n'ont pas tous été passés par la mise de côté), on propose de les redéposer.
+  dbAll().then(function(list){
+    var only=(list||[]).filter(function(r){ return !MONTHS[r.key]; });
+    if(!only.length) return;
+    var names=only.map(function(r){ return r.label; }).join(", ");
+    var d=document.createElement("div"); d.className="notice warn";
+    d.innerHTML="<b>"+esc(names)+"</b> "+(only.length>1?"sont encore conservés":"est encore conservé")+" sur ce poste seulement, d'avant l'historique partagé. "+
+      "Redéposez la liste du mois (extraite avec « Extraction des verbatims ») pour l'ajouter à l'historique de tous. ";
+    var b=document.createElement("button"); b.type="button"; b.className="link-btn"; b.style.marginTop="0";
+    b.textContent="Effacer la copie de ce poste";
+    b.onclick=function(){
+      Promise.all(only.map(function(r){ return dbDel(r.key).catch(function(){}); })).then(function(){ d.remove(); });
+    };
+    d.appendChild(b); $("messages").appendChild(d);
+  }).catch(function(){});
+}
+function start(){
+  withTimeout(api("?index=1"),8000).then(function(j){
+    REMOTE=true; Store=RemoteStore; setStrip();
+    USER_EXCLUDE=Array.isArray(j.exclusions)?j.exclusions:[];
+    (j.mois||[]).forEach(function(m){ MONTHS[m.key]=m; });
+    afterLoad();
+    localLeftovers();
+  }).catch(function(){
+    REMOTE=false; Store=LocalStore; setStrip();
+    msg("warn","<b>Historique partagé indisponible</b> — les mois sont conservés sur ce poste seulement, jusqu'à ce que le site soit de nouveau joignable.");
+    Promise.all([dbGetSetting("exclusions"),dbAll()]).then(function(r){
+      USER_EXCLUDE=r[0]||[];
+      (r[1]||[]).forEach(function(rec){ MONTHS[rec.key]=rec; });
+      afterLoad();
+    }).catch(function(){ renderMonths(); });
+  });
+}
+start();
 
 })();
 </script>

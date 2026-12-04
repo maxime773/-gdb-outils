@@ -31,16 +31,18 @@ window.ATELIER = {
 
   tools: [
 
-    // ---- Présentation Direction générale : les 4 outils métier ----
+    // ---- Présentation Direction générale : les outils métier ----
     "analyse-hc-hp.html",      // DATA · 01
     "compte-client.html",      // DATA · 02
     "facture-energie.html",    // DATA · 03
-    "auto-mail.html"           // DATA · 04
+    "auto-mail.html",          // DATA · 04
+    "motifs-appel.html",       // DATA · 05
+    "extraction-verbatims.html" // DATA · 06
 
     // ---- Outils masqués pour la présentation ----
     // Les fichiers restent dans le dépôt, ils ne s'affichent plus.
-    // Pour les réafficher : ajouter une virgule après "auto-mail.html"
-    // ci-dessus, puis retirer les // des lignes voulues.
+    // Pour les réafficher : ajouter une virgule après le dernier outil
+    // ci-dessus ("extraction-verbatims.html"), puis retirer les // des lignes voulues.
     // ,
     // "gestion-contact.html",
     // "pdf-splitter.html",

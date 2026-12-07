@@ -15,10 +15,18 @@
 <script src="feedback.js"></script>
 <style>
   .files{list-style:none;margin-top:6px}
-  .files li{display:grid;grid-template-columns:1fr auto;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+  .files li{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:.9rem}
   .files li:last-child{border-bottom:none}
+  .files .from{display:block;font-family:var(--mono);font-size:10.5px;color:var(--slate)}
   .files .n{font-family:var(--mono);font-size:11.5px;color:var(--slate)}
   .files .bad{color:#9A2B22}
+  .files .rm{border:none;background:none;cursor:pointer;color:var(--slate);font-size:15px;line-height:1;padding:2px 6px;border-radius:var(--radius)}
+  .files .rm:hover{color:#9A2B22;background:#FCEBEA}
+  .lotbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .lotbar .link-btn{margin:0}
+  .drop .sep{font-family:var(--mono);font-size:12px;color:var(--slate);margin:0 4px}
+  .drop.has.over{border-color:var(--signal);background:var(--signal-soft)}
+  .fewhint{margin:10px 0 0;padding:10px 12px;border-left:3px solid var(--signal);background:var(--signal-soft);font-size:.86rem;color:#6B4A0E}
 
   .lab{font-family:var(--mono);font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--slate);margin:22px 0 9px}
   .types label{display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:.93rem;cursor:pointer}
@@ -92,7 +100,7 @@
   <section class="tool-hero">
     <span class="eyebrow">DATA · 06</span>
     <h1>Extraction des verbatims — vocal bot</h1>
-    <p>Déposez les exports Dydu du mois. L'outil ne lit que la colonne des paroles du client et la colonne Type, retire les marqueurs techniques, met de côté tout verbatim qui ressemble à une donnée personnelle, et vous rend une liste propre, prête à glisser dans l'analyse des motifs d'appel.</p>
+    <p>Déposez les exports Dydu du mois : les fichiers, le .zip tel quel ou le dossier entier. L'outil ne lit que la colonne des paroles du client et la colonne Type, retire les marqueurs techniques, met de côté tout verbatim qui ressemble à une donnée personnelle, et vous rend une liste propre, prête à glisser dans l'analyse des motifs d'appel.</p>
   </section>
 
   <div class="panel">
@@ -100,10 +108,11 @@
     <div class="panel-body">
       <div class="drop" id="drop">
         <div class="drop-icon">🎧</div>
-        <div class="drop-title">Déposez les exports du mois</div>
-        <div class="drop-hint">.xlsx ou .csv — plusieurs fichiers d'un coup. Un export brut (avec colonne Type) ou une liste déjà extraite à la main : les deux passent.</div>
-        <button class="link-btn" id="pick" type="button">ou choisir des fichiers</button>
-        <input type="file" id="file" accept=".xlsx,.xlsm,.csv" multiple hidden />
+        <div class="drop-title" id="drop-title">Déposez les exports du mois</div>
+        <div class="drop-hint" id="drop-hint">.xlsx, .csv, le .zip tel quel ou le dossier entier. Vous pouvez aussi les déposer en plusieurs fois : ils s'ajoutent au lot.</div>
+        <button class="link-btn" id="pick" type="button">ou choisir des fichiers</button><span class="sep">·</span><button class="link-btn" id="pickdir" type="button">un dossier</button>
+        <input type="file" id="file" accept=".xlsx,.xlsm,.csv,.zip" multiple hidden />
+        <input type="file" id="dir" webkitdirectory multiple hidden />
       </div>
       <div id="messages"></div>
       <div class="progress" id="progress" style="display:none">
@@ -129,6 +138,11 @@
 
       <div class="lab">Fichiers lus</div>
       <ul class="files" id="files"></ul>
+      <div class="lotbar">
+        <button class="link-btn" id="add" type="button">+ Ajouter des fichiers</button>
+        <button class="link-btn" id="clear" type="button">Tout retirer</button>
+      </div>
+      <p class="fewhint" id="fewhint" style="display:none"></p>
       <p class="drop-hint" id="cols" style="margin-top:14px"></p>
       <div id="types-wrap">
         <div class="lab">Types à garder</div>
@@ -285,6 +299,84 @@ function readOne(file){
       catch(e){ rej(e); }
     };
     if(isCsv) r.readAsText(file,"utf-8"); else r.readAsArrayBuffer(file);
+  });
+}
+
+/* ====================================================================
+   2 bis. ARCHIVES ET DOSSIERS
+   Glissés depuis Outlook ou depuis un .zip ouvert dans l'Explorateur,
+   plusieurs fichiers n'arrivent souvent qu'à moitié : le navigateur ne
+   reçoit que le premier. On accepte donc le .zip tel quel (décompressé
+   ici, dans le navigateur) et les dossiers entiers.
+   ==================================================================== */
+var OK_EXT=/\.(xlsx|xlsm|csv)$/i, ZIP_EXT=/\.zip$/i;
+function baseName(n){ return String(n).split(/[\\\/]/).pop(); }
+function isLock(n){ return /^(~\$|\.)/.test(baseName(n)); }          // ~$fichier.xlsx : verrou d'Excel
+function wanted(n){ return !isLock(n)&&(OK_EXT.test(n)||ZIP_EXT.test(n)); }
+function readBuf(file){
+  if(file.arrayBuffer) return file.arrayBuffer();
+  return new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){res(r.result);}; r.onerror=function(){rej(new Error("fichier illisible"));}; r.readAsArrayBuffer(file); });
+}
+/* Noms de fichiers d'un .zip Windows : page de code OEM (437/850, identiques pour é è à ç û…). */
+var CP437="ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
+function zipName(bytes,utf8){
+  if(window.TextDecoder){
+    try{ return new TextDecoder("utf-8",{fatal:!utf8}).decode(bytes); }catch(e){}
+  }
+  var s=""; for(var i=0;i<bytes.length;i++){ var b=bytes[i]; s+=b<128?String.fromCharCode(b):CP437.charAt(b-128); }
+  return s;
+}
+function inflate(buf){
+  if(typeof DecompressionStream!=="function") return Promise.reject(new Error("ce navigateur n'ouvre pas les .zip : décompressez-le d'abord"));
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
+}
+/* Retourne [{file}|{name,err}] : un élément par export trouvé dans l'archive. */
+function unzip(zip){
+  return readBuf(zip).then(function(buf){
+    var d=new DataView(buf), n=buf.byteLength, eocd=-1, i;
+    for(i=n-22;i>=0&&i>=n-22-65535;i--){ if(d.getUint32(i,true)===0x06054b50){ eocd=i; break; } }
+    if(eocd<0) throw new Error("archive .zip illisible");
+    var count=d.getUint16(eocd+10,true), p=d.getUint32(eocd+16,true), list=[];
+    if(count===0xFFFF||p===0xFFFFFFFF) throw new Error("archive trop volumineuse : décompressez-la d'abord");
+    for(i=0;i<count;i++){
+      if(p+46>n||d.getUint32(p,true)!==0x02014b50) throw new Error("archive .zip illisible");
+      var flag=d.getUint16(p+8,true), method=d.getUint16(p+10,true), csize=d.getUint32(p+20,true),
+          nl=d.getUint16(p+28,true), el=d.getUint16(p+30,true), cl=d.getUint16(p+32,true), lho=d.getUint32(p+42,true);
+      var name=zipName(new Uint8Array(buf,p+46,nl),flag&0x800);
+      p+=46+nl+el+cl;
+      if(/\/$/.test(name)||/(^|\/)__MACOSX\//.test(name)||isLock(name)||!OK_EXT.test(name)) continue;
+      list.push({name:baseName(name),flag:flag,method:method,csize:csize,lho:lho});
+    }
+    var out=[], k=0;
+    function next(){
+      if(k>=list.length) return Promise.resolve(out);
+      var e=list[k++], data;
+      try{
+        if(e.flag&1) throw new Error("protégé par mot de passe");
+        if(e.csize===0xFFFFFFFF||e.lho+30>n||d.getUint32(e.lho,true)!==0x04034b50) throw new Error("illisible dans l'archive");
+        var start=e.lho+30+d.getUint16(e.lho+26,true)+d.getUint16(e.lho+28,true);
+        data=buf.slice(start,start+e.csize);
+        if(e.method!==0&&e.method!==8) throw new Error("compression non prise en charge");
+      }catch(err){ out.push({name:e.name,err:err.message}); return next(); }
+      return (e.method===8?inflate(data):Promise.resolve(data)).then(function(raw){
+        out.push({file:new File([raw],e.name,{lastModified:zip.lastModified||Date.now()})});
+      },function(err){ out.push({name:e.name,err:(err&&err.message)||"illisible dans l'archive"}); }).then(next);
+    }
+    return next();
+  });
+}
+/* Dossier déposé : on parcourt ses sous-dossiers (4 niveaux au plus). */
+function walk(entry,depth){
+  return new Promise(function(res){
+    if(entry.isFile){ entry.file(function(f){ res([f]); },function(){ res([]); }); return; }
+    if(!entry.isDirectory||depth>4){ res([]); return; }
+    var reader=entry.createReader(), all=[];
+    (function more(){
+      reader.readEntries(function(batch){
+        if(batch.length){ for(var i=0;i<batch.length;i++) all.push(batch[i]); more(); return; }
+        Promise.all(all.map(function(e){ return walk(e,depth+1); })).then(function(r){ res([].concat.apply([],r)); });
+      },function(){ res([]); });
+    })();
   });
 }
 
@@ -449,9 +541,10 @@ var yearTouched=false;
 /* ====================================================================
    7. ÉTAT ET ÉCRANS
    ==================================================================== */
-var LOT=null;     // {files:[{name,total,kept,err}], rows:[{v,t}], cols, flat, counts, sel}
+var LOT=null;     // {files:[{id,key,name,from,total,rows,data,cols,flat,err}], rows:[{v,t}], cols, flat, counts, order, sel}
 var RES=null;     // {kept:[texte…], quarantine:[{v,c,why,masked,back}], markers:{}, system:n, …}
 var qFilter="tous", qPage=40;
+var QUEUE=[], BUSY=false, DONE=0, DUPS=0, nextId=1, WARNED=false;
 
 function msg(kind,html){ var d=document.createElement("div"); d.className="notice "+kind; d.innerHTML=html; $("messages").appendChild(d); }
 function progress(p,txt){
@@ -459,55 +552,143 @@ function progress(p,txt){
   if(p!==null){ $("fill").style.width=p+"%"; $("pstatus").textContent=txt||""; }
 }
 
-function handleFiles(list){
+/* ---- Constitution du lot ----
+   Chaque dépôt s'ajoute au lot : on peut déposer les exports en plusieurs fois,
+   en retirer un ou tout reprendre. Un fichier déjà présent (même nom, même
+   taille) n'est pas lu deux fois, pour ne pas compter deux fois les mêmes appels. */
+function newLot(){ return {files:[],rows:[],cols:null,flat:false,counts:null,order:[],sel:Object.create(null)}; }
+function okFiles(){ return LOT?LOT.files.filter(function(f){ return !f.err; }):[]; }
+
+function addFiles(list,opts){
+  opts=opts||{};
   var files=[]; for(var i=0;i<list.length;i++) files.push(list[i]);
+  $("messages").innerHTML="";
+  WARNED=!!opts.missing;
+  if(opts.missing) msg("warn",missingMsg(opts.announced,opts.announced-opts.missing));
   if(!files.length) return;
-  $("messages").innerHTML=""; $("prep").style.display="none"; $("result").style.display="none";
-  LOT={files:[],rows:[],cols:null,flat:false}; RES=null;
-  var done=0;
-  (function step(){
-    if(done>=files.length) return afterRead();
-    var f=files[done];
-    progress(Math.round(5+85*done/files.length),"Lecture de "+f.name+" ("+(done+1)+"/"+files.length+")…");
-    readOne(f).then(function(r){
-      LOT.files.push({name:f.name,total:r.total,rows:r.rows.length,flat:r.flat});
-      if(r.cols&&!LOT.cols) LOT.cols=r.cols;
-      if(r.flat) LOT.flat=true;
-      for(var k=0;k<r.rows.length;k++) LOT.rows.push(r.rows[k]);
+  if(!LOT) LOT=newLot();
+  RES=null; $("result").style.display="none";
+  for(var j=0;j<files.length;j++) QUEUE.push({file:files[j],from:""});
+  if(!BUSY){ BUSY=true; DONE=0; DUPS=0; $("go").disabled=true; pump(); }
+}
+function missingMsg(announced,got){
+  var recu=got===0?"n'en a reçu aucun":got===1?"n'en a reçu qu'un seul":"n'en a reçu que "+got;
+  return "<b>Vous avez glissé "+announced+" fichiers, le navigateur "+recu+".</b> "+
+    "C'est ce qui arrive depuis Outlook ou depuis un .zip ouvert dans l'Explorateur. Déposez plutôt le .zip tel quel, "+
+    "ou enregistrez les fichiers dans un dossier et glissez le dossier entier. Ce qui est arrivé est gardé : ajoutez simplement le reste.";
+}
+function pump(){
+  if(!QUEUE.length){ BUSY=false; return afterRead(); }
+  var it=QUEUE.shift(), f=it.file, name=f.name, todo=DONE+QUEUE.length+1;
+  progress(Math.round(5+85*DONE/todo),"Lecture de "+name+" ("+(DONE+1)+"/"+todo+")…");
+  function next(){ DONE++; setTimeout(pump,0); }
+  if(isLock(name)) return next();
+  // une nouvelle tentative remplace l'échec précédent du même fichier
+  LOT.files=LOT.files.filter(function(x){ return !(x.err&&x.name===name&&x.from===it.from); });
+  if(ZIP_EXT.test(name)){
+    unzip(f).then(function(items){
+      var inner=[];
+      items.forEach(function(x){
+        if(x.err) LOT.files.push({id:nextId++,name:x.name,from:name,err:x.err});
+        else inner.push({file:x.file,from:name});
+      });
+      if(!items.length) LOT.files.push({id:nextId++,name:name,err:"aucun export .xlsx ou .csv dans l'archive"});
+      QUEUE=inner.concat(QUEUE);
     }).catch(function(e){
-      LOT.files.push({name:f.name,err:(e&&e.message)||"illisible"});
-    }).then(function(){ done++; setTimeout(step,0); });
-  })();
+      LOT.files.push({id:nextId++,name:name,err:(e&&e.message)||"archive illisible"});
+    }).then(next);
+    return;
+  }
+  if(!OK_EXT.test(name)){
+    LOT.files.push({id:nextId++,name:name,from:it.from,
+      err:/\.xls$/i.test(name)?"format .xls : ouvrez-le dans Excel et enregistrez-le en .xlsx":"format non pris en charge"});
+    return next();
+  }
+  var key=name+"|"+f.size;
+  if(LOT.files.some(function(x){ return x.key===key; })){ DUPS++; return next(); }
+  readOne(f).then(function(r){
+    LOT.files.push({id:nextId++,key:key,name:name,from:it.from,total:r.total,rows:r.rows.length,data:r.rows,cols:r.cols,flat:r.flat});
+  }).catch(function(e){
+    LOT.files.push({id:nextId++,name:name,from:it.from,err:(e&&e.message)||"illisible"});
+  }).then(next);
+}
+function rebuild(){
+  LOT.rows=[]; LOT.cols=null; LOT.flat=false;
+  LOT.files.forEach(function(f){
+    if(f.err) return;
+    if(f.cols&&!LOT.cols) LOT.cols=f.cols;
+    if(f.flat) LOT.flat=true;
+    for(var k=0;k<f.data.length;k++) LOT.rows.push(f.data[k]);
+  });
 }
 function afterRead(){
   progress(null);
-  var ok=LOT.files.filter(function(f){return !f.err;});
-  if(!ok.length){ msg("err","<b>Aucun fichier n'a pu être lu.</b> Formats acceptés : .xlsx, .xlsm et .csv."); return; }
-  if(!LOT.rows.length){ msg("err","<b>Aucune ligne de texte trouvée.</b> Vérifiez qu'il s'agit bien des exports du vocal bot."); return; }
-  // types
-  var counts=Object.create(null), order=[];
+  if(DUPS) msg("warn","<b>"+DUPS+" fichier"+(DUPS>1?"s étaient":" était")+" déjà dans le lot</b> : ignoré"+(DUPS>1?"s":"")+", pour ne pas compter deux fois les mêmes appels.");
+  rebuild();
+  if(!okFiles().length){
+    var why=LOT.files.map(function(f){ return "<br>· "+esc(f.name)+" — "+esc(f.err); }).join("");
+    msg("err","<b>Aucun fichier n'a pu être lu.</b> Formats acceptés : .xlsx, .xlsm, .csv, ou un .zip qui les contient."+why);
+    resetLot(true); return;
+  }
+  if(!LOT.rows.length){ msg("err","<b>Aucune ligne de texte trouvée.</b> Vérifiez qu'il s'agit bien des exports du vocal bot."); resetLot(true); return; }
+  // types : les choix déjà faits sont gardés, les nouveaux types suivent la règle par défaut
+  var fresh=!LOT.order.length, prev=LOT.sel, counts=Object.create(null), order=[];
   LOT.rows.forEach(function(r){ var t=r.t||"(sans type)"; if(counts[t]===undefined){counts[t]=0;order.push(t);} counts[t]++; });
   LOT.counts=counts;
   LOT.order=order.sort(function(a,b){return counts[b]-counts[a];});
-  LOT.sel=Object.create(null);
-  var push=order.filter(function(t){return /dmpushreplace/i.test(t);});
-  if(push.length) push.forEach(function(t){ LOT.sel[t]=true; });
-  else if(order.length===1) LOT.sel[order[0]]=true;
-  else LOT.sel[LOT.order[0]]=true;
+  var sel=Object.create(null), any=false;
+  LOT.order.forEach(function(t){
+    sel[t]=(t in prev)?prev[t]:/dmpushreplace/i.test(t);
+    if(sel[t]) any=true;
+  });
+  if(!any&&fresh) sel[LOT.order[0]]=true;
+  LOT.sel=sel;
   renderPrep();
+}
+function removeFile(id){
+  if(BUSY||!LOT) return;
+  WARNED=false;
+  LOT.files=LOT.files.filter(function(f){ return f.id!==id; });
+  RES=null; $("result").style.display="none"; $("messages").innerHTML="";
+  if(!okFiles().length){ resetLot(); return; }
+  DUPS=0; afterRead();
+}
+function resetLot(keepMessages){
+  LOT=null; RES=null; QUEUE=[];
+  $("prep").style.display="none"; $("result").style.display="none";
+  $("m-month").innerHTML="";
+  if(!keepMessages) $("messages").innerHTML="";
+  renderDrop();
+}
+var DROP_HINT=$("drop-hint").textContent;
+function renderDrop(){
+  var n=okFiles().length, d=$("drop");
+  if(n) d.classList.add("has"); else d.classList.remove("has");
+  $("drop-title").textContent=n?n+" export"+(n>1?"s":"")+" dans le lot":"Déposez les exports du mois";
+  $("drop-hint").textContent=n?"Déposez-en d'autres pour compléter : ils s'ajoutent, rien n'est remplacé.":DROP_HINT;
 }
 function selectedRows(){
   return LOT.rows.filter(function(r){ return LOT.sel[r.t||"(sans type)"]; });
 }
 function renderPrep(){
-  var total=0; LOT.files.forEach(function(f){ total+=f.total||0; });
-  $("prep-strip").textContent=fmt(LOT.files.length)+" fichier"+(LOT.files.length>1?"s":"")+" · "+fmt(total)+" lignes lues";
+  var ok=okFiles(), total=0; ok.forEach(function(f){ total+=f.total||0; });
+  $("prep-strip").textContent=fmt(ok.length)+" fichier"+(ok.length>1?"s":"")+" · "+fmt(total)+" lignes lues";
   var fl=$("files"); fl.innerHTML="";
   LOT.files.forEach(function(f){
     var li=document.createElement("li");
-    li.innerHTML="<span>"+esc(f.name)+'</span><span class="n'+(f.err?" bad":"")+'">'+(f.err?"illisible — "+esc(f.err):fmt(f.total)+" lignes")+"</span>";
-    fl.appendChild(li);
+    li.innerHTML="<span>"+esc(f.name)+(f.from?'<span class="from">dans '+esc(f.from)+"</span>":"")+'</span><span class="n'+(f.err?" bad":"")+'">'+(f.err?"illisible — "+esc(f.err):fmt(f.total)+" lignes")+"</span>";
+    var b=document.createElement("button"); b.type="button"; b.className="rm"; b.textContent="×";
+    b.title="Retirer ce fichier du lot"; b.setAttribute("aria-label","Retirer "+f.name);
+    b.onclick=function(){ removeFile(f.id); };
+    li.appendChild(b); fl.appendChild(li);
   });
+  var few=$("fewhint");
+  if(ok.length===1&&!ok[0].from&&!LOT.flat&&!WARNED){
+    few.innerHTML="<b>Un seul export dans le lot.</b> S'il en manque, ajoutez-les : ils viennent s'ajouter à celui-ci. "+
+      "Glissés depuis Outlook ou depuis un .zip ouvert dans l'Explorateur, plusieurs fichiers n'arrivent souvent qu'à moitié : "+
+      "déposez plutôt le .zip tel quel, ou le dossier entier.";
+    few.style.display="";
+  } else few.style.display="none";
   var c=LOT.cols;
   if(c){
     $("cols").innerHTML="Paroles du client : colonne <b>"+colLetter(c.v)+"</b>"+(c.found?" « "+esc(c.vName)+" »":"")+
@@ -529,28 +710,36 @@ function renderPrep(){
     var n=document.createElement("span"); n.className="n"; n.textContent=fmt(LOT.counts[t])+" lignes";
     lab.appendChild(cb); lab.appendChild(nm); lab.appendChild(n); tb.appendChild(lab);
   });
-  // Mois : la question est toujours posée. Si un nom de fichier contient le mois,
-  // il est proposé, à vérifier ; sinon, rien n'est présélectionné et le choix est obligatoire.
-  var sel=$("m-month"), ys=$("m-year"), i;
-  sel.innerHTML='<option value="">— choisir le mois —</option>';
-  MOIS.forEach(function(m,j){ var o=document.createElement("option"); o.value=j+1; o.textContent=m; sel.appendChild(o); });
-  ys.innerHTML="";
-  var cy=new Date().getFullYear();
-  for(var y=cy;y>=cy-2;y--){ var o=document.createElement("option"); o.value=y; o.textContent=y; ys.appendChild(o); }
-  yearTouched=false;
-  var k=null, from=null;
-  for(i=0;i<LOT.files.length&&!k;i++){ k=keyFromName(LOT.files[i].name); if(k) from=LOT.files[i].name; }
-  if(k){
-    sel.value=k.m;
-    if(!ys.querySelector('option[value="'+k.y+'"]')){ var o2=document.createElement("option"); o2.value=k.y; o2.textContent=k.y; ys.appendChild(o2); }
-    ys.value=k.y;
-    $("mhint").innerHTML="Proposé d'après le nom du fichier <b>"+esc(from)+"</b> — vérifiez.";
-  } else {
-    sel.value=""; ys.value=String(cy);
-    $("mhint").textContent="Le nom des fichiers ne dit pas le mois : choisissez-le pour continuer.";
+  // Mois : la question est toujours posée. Si un nom de fichier (ou de .zip) contient
+  // le mois, il est proposé, à vérifier ; sinon le choix est obligatoire.
+  // Un mois déjà choisi n'est pas remis en cause quand on ajoute des fichiers.
+  var sel=$("m-month"), ys=$("m-year"), cy=new Date().getFullYear(), i;
+  if(!sel.options.length){
+    sel.innerHTML='<option value="">— choisir le mois —</option>';
+    MOIS.forEach(function(m,j){ var o=document.createElement("option"); o.value=j+1; o.textContent=m; sel.appendChild(o); });
+    ys.innerHTML="";
+    for(var y=cy;y>=cy-2;y--){ var o=document.createElement("option"); o.value=y; o.textContent=y; ys.appendChild(o); }
+    ys.value=String(cy);
+    yearTouched=false;
+  }
+  if(!sel.value){
+    var k=null, from=null;
+    for(i=0;i<ok.length&&!k;i++){
+      var cands=[ok[i].name,ok[i].from];
+      for(var j=0;j<cands.length&&!k;j++){ if(cands[j]){ k=keyFromName(cands[j]); if(k) from=cands[j]; } }
+    }
+    if(k){
+      sel.value=k.m;
+      if(!ys.querySelector('option[value="'+k.y+'"]')){ var o2=document.createElement("option"); o2.value=k.y; o2.textContent=k.y; ys.appendChild(o2); }
+      ys.value=k.y;
+      $("mhint").innerHTML="Proposé d'après le nom du fichier <b>"+esc(from)+"</b> — vérifiez.";
+    } else {
+      $("mhint").textContent="Le nom des fichiers ne dit pas le mois : choisissez-le pour continuer.";
+    }
   }
   updateGo();
   $("prep").style.display="";
+  renderDrop();
 }
 function updateGo(){
   var n=selectedRows().length, name=outName();
@@ -558,6 +747,7 @@ function updateGo(){
   $("askmonth").className="askmonth"+(name?" ok":"");
   if(!name){ $("go").textContent="Choisissez le mois des exports pour continuer"; $("go").disabled=true; }
   else { $("go").textContent="Extraire les "+fmt(n)+" lignes retenues"; $("go").disabled=!n; }
+  if(BUSY) $("go").disabled=true;
   if(RES) $("dl-lab").textContent="Télécharger "+(name||"");
 }
 
@@ -607,7 +797,7 @@ function renderResult(){
   var R=RES, back=backCount(), fin=finalCount(), asideNow=R.qtot-back;
   $("res-strip").textContent=fmt(fin)+" verbatims dans la liste · "+fmt(asideNow)+" mis de côté";
   var steps=[
-    {t:"Lignes lues",s:fmt(LOT.files.length)+" fichier"+(LOT.files.length>1?"s":""),v:R.read},
+    {t:"Lignes lues",s:fmt(okFiles().length)+" fichier"+(okFiles().length>1?"s":""),v:R.read},
     {t:"Paroles de clients",s:LOT.cols&&LOT.cols.t>-1?"types cochés":"liste fournie",v:R.typed,
      drop:R.read-R.typed,dl:LOT.cols&&LOT.cols.t>-1?"autres types : contrôle des références, annonces…":"cellules vides"},
     {t:"Sans marqueurs",s:"ni annonces du serveur vocal",v:R.typed-R.mtot-R.system,
@@ -717,13 +907,48 @@ function download(){
 }
 
 /* ---- Branchements ---- */
-var drop=$("drop"), input=$("file");
-drop.onclick=function(e){ if(e.target.id!=="pick") input.click(); };
+var drop=$("drop"), input=$("file"), dirIn=$("dir");
+drop.onclick=function(e){ if(e.target.tagName!=="BUTTON") input.click(); };
 $("pick").onclick=function(e){ e.stopPropagation(); input.click(); };
-input.onchange=function(){ if(input.files&&input.files.length) handleFiles(input.files); input.value=""; };
-["dragenter","dragover"].forEach(function(ev){ document.addEventListener(ev,function(e){ e.preventDefault(); drop.className="drop over"; }); });
-["dragleave","drop"].forEach(function(ev){ document.addEventListener(ev,function(e){ e.preventDefault(); if(ev==="drop"||e.target===drop) drop.className="drop"; }); });
-document.addEventListener("drop",function(e){ var fs=e.dataTransfer&&e.dataTransfer.files; if(fs&&fs.length) handleFiles(fs); });
+$("pickdir").onclick=function(e){ e.stopPropagation(); dirIn.click(); };
+$("add").onclick=function(){ input.click(); };
+$("clear").onclick=function(){ if(!BUSY) resetLot(); };
+input.onchange=function(){ if(input.files&&input.files.length) addFiles(input.files); input.value=""; };
+dirIn.onchange=function(){
+  var all=dirIn.files||[], keep=[];
+  for(var i=0;i<all.length;i++) if(wanted(all[i].name)) keep.push(all[i]);
+  dirIn.value="";
+  if(!keep.length){ $("messages").innerHTML=""; msg("warn","<b>Aucun export dans ce dossier.</b> L'outil cherche des fichiers .xlsx, .csv ou .zip."); return; }
+  addFiles(keep);
+};
+["dragenter","dragover"].forEach(function(ev){ document.addEventListener(ev,function(e){ e.preventDefault(); drop.classList.add("over"); }); });
+["dragleave","drop"].forEach(function(ev){ document.addEventListener(ev,function(e){ e.preventDefault(); if(ev==="drop"||e.target===drop) drop.classList.remove("over"); }); });
+/* Les dossiers déposés sont parcourus ; si le navigateur annonce plus de
+   fichiers qu'il n'en livre (Outlook, .zip ouvert dans l'Explorateur), on le dit. */
+document.addEventListener("drop",function(e){
+  var dt=e.dataTransfer; if(!dt) return;
+  var dirs=[], dirNames=Object.create(null), announced=0, files=[], i;
+  if(dt.items){
+    for(i=0;i<dt.items.length;i++){
+      var it=dt.items[i]; if(it.kind!=="file") continue;
+      announced++;
+      var en=it.webkitGetAsEntry?it.webkitGetAsEntry():null;
+      if(en&&en.isDirectory){ dirs.push(en); dirNames[en.name]=1; }
+    }
+  }
+  if(dt.files) for(i=0;i<dt.files.length;i++) if(!dirNames[dt.files[i].name]) files.push(dt.files[i]);
+  var got=files.length+dirs.length, opts={announced:announced,missing:announced>got?announced-got:0};
+  if(!got){ if(announced){ $("messages").innerHTML=""; msg("warn",missingMsg(announced,0)); } return; }
+  WARNED=false;
+  if(!dirs.length){ addFiles(files,opts); return; }
+  progress(3,"Lecture du dossier…");
+  Promise.all(dirs.map(function(d){ return walk(d,0); })).then(function(r){
+    var inDirs=[].concat.apply([],r).filter(function(f){ return wanted(f.name); });
+    progress(null);
+    if(!inDirs.length&&!files.length){ $("messages").innerHTML=""; msg("warn","<b>Aucun export dans ce dossier.</b> L'outil cherche des fichiers .xlsx, .csv ou .zip."); return; }
+    addFiles(files.concat(inDirs),opts);
+  });
+});
 $("m-month").onchange=function(){
   var m=Number($("m-month").value);
   if(m&&!yearTouched){

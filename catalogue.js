@@ -37,12 +37,13 @@ window.ATELIER = {
     "facture-energie.html",    // DATA · 03
     "auto-mail.html",          // DATA · 04
     "motifs-appel.html",       // DATA · 05
-    "extraction-verbatims.html" // DATA · 06
+    "extraction-verbatims.html", // DATA · 06
+    "contenus.html"            // DATA · 07
 
     // ---- Outils masqués pour la présentation ----
     // Les fichiers restent dans le dépôt, ils ne s'affichent plus.
     // Pour les réafficher : ajouter une virgule après le dernier outil
-    // ci-dessus ("extraction-verbatims.html"), puis retirer les // des lignes voulues.
+    // ci-dessus ("contenus.html"), puis retirer les // des lignes voulues.
     // ,
     // "gestion-contact.html",
     // "pdf-splitter.html",

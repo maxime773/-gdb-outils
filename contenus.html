@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<!-- OUTIL
+     titre: Contenus — discuter avec ses documents
+     description: Regroupez des PDF, Word ou Excel dans un contenu, puis interrogez le bot dédié à ce contenu : il répond en citant ses sources.
+     categorie: DATA
+     ia: oui
+-->
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Contenus — discuter avec ses documents · Gaz de Bordeaux</title>
+<link rel="stylesheet" href="styles.css" />
+<script src="feedback.js"></script>
+<style>
+  [hidden]{display:none !important}
+  .btn{font-family:var(--sans);font-size:.88rem;font-weight:600;padding:9px 14px;border-radius:var(--radius);border:1px solid var(--line-2);background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap}
+  .btn:hover:not(:disabled){border-color:var(--steel);color:var(--steel)}
+  .btn.p{background:var(--steel);color:var(--paper);border-color:var(--steel)}
+  .btn.p:hover:not(:disabled){background:var(--signal);border-color:var(--signal);color:#fff}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.q{border-color:transparent;background:transparent;color:var(--slate)}
+  .btn.q:hover:not(:disabled){background:var(--paper-2);border-color:transparent;color:var(--ink)}
+  .btn.d:hover:not(:disabled){background:#FBE9E7;color:#B3261E}
+  input[type=text],input[type=search],input[type=password],textarea{width:100%;padding:11px 12px;border:1px solid var(--line-2);border-radius:var(--radius);font-family:var(--sans);font-size:.95rem;color:var(--ink);background:#fff;line-height:1.5}
+  textarea{resize:vertical}
+  input:focus,textarea:focus{outline:none;border-color:var(--signal)}
+  label.fl{display:block;font-weight:700;font-size:.92rem;margin-bottom:6px}
+  label.fl small{font-weight:400;color:var(--slate)}
+  .fg{margin-bottom:20px}
+  .fh{font-size:.84rem;color:var(--slate);margin-top:6px}
+  .msg{margin-top:14px;padding:12px 14px;border-radius:var(--radius);font-size:.9rem;background:#FCEBEA;color:#9A2B22;border:1px solid #F3C7C2}
+  .msg.w{background:#FBF3E2;color:#6E4F0C;border-color:#F0DFB4}
+
+  /* ---- liste des contenus ---- */
+  .bar{display:flex;gap:12px;align-items:center;margin-top:28px;flex-wrap:wrap}
+  .bar input{flex:1;min-width:200px;width:auto}
+  .bar .btn{align-self:stretch}
+  .liste{margin-top:16px;background:#fff;border:1px solid var(--line-2);border-radius:var(--radius)}
+  .ct{display:flex;gap:24px;align-items:center;padding:20px 22px;border-bottom:1px solid var(--line)}
+  .ct:last-child{border-bottom:none}
+  .ct-m{flex:1;min-width:0}
+  .ct h2{font-size:1.1rem;letter-spacing:-.01em;line-height:1.3;overflow-wrap:anywhere}
+  .ct-r{color:var(--slate);font-size:.92rem;margin-top:3px;max-width:62ch}
+  .ct-d{margin-top:9px;font-size:.84rem;color:var(--slate);overflow-wrap:anywhere}
+  .ct-d b{color:var(--ink);font-weight:600}
+  .ct-w{color:#8A6412;font-size:.84rem;margin-top:5px}
+  .ct-a{display:flex;gap:4px;flex:none;align-items:center}
+  .ico{padding:9px 10px;display:inline-flex}
+  .ico svg{width:17px;height:17px}
+  .vide{padding:46px 24px;text-align:center;color:var(--slate)}
+  .vide b{display:block;color:var(--ink);font-size:1.1rem;margin-bottom:6px}
+  .vide .btn{margin-top:18px}
+  @media(max-width:700px){.ct{flex-direction:column;align-items:stretch;gap:14px}.ct-a .p{flex:1}}
+
+  /* ---- fenêtre d'ajout et de paramétrage ---- */
+  dialog{border:none;padding:0;color:var(--ink);background:#fff}
+  dialog::backdrop{background:rgba(11,42,74,.5)}
+  .md{margin:auto;border-radius:8px;width:min(760px,calc(100vw - 32px));max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px)}
+  .md[open]{display:flex;flex-direction:column}
+  .mh{padding:18px 24px;border-bottom:1px solid var(--line-2);display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .mh h2{font-size:1.2rem;letter-spacing:-.01em}
+  .mb{padding:22px 24px;overflow-y:auto;flex:1;min-height:0}
+  .mf{padding:14px 24px;border-top:1px solid var(--line-2);display:flex;justify-content:flex-end;gap:8px;align-items:center;background:var(--paper)}
+  .mf .pstatus{flex:1;margin:0}
+  .x{background:none;border:none;cursor:pointer;color:var(--slate);padding:7px;display:inline-flex;border-radius:var(--radius)}
+  .x:hover{background:var(--paper-2);color:var(--ink)}
+  .x svg{width:18px;height:18px}
+  .mb .drop{padding:26px 20px}
+  .mb .drop-title{margin-top:0}
+  .fic{list-style:none;margin-top:10px}
+  .fic li{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+  .fic li:last-child{border-bottom:none}
+  .fic .fn{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+  .fic .fs{display:block;font-weight:400;font-size:.84rem;color:var(--slate)}
+  .fic .fs.e{color:#9A2B22}.fic .fs.w{color:#8A6412}
+  .sty{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .sty button{font-family:var(--sans);font-size:.86rem;padding:7px 12px;border-radius:999px;border:1px solid var(--line-2);background:#fff;color:var(--ink);cursor:pointer}
+  .sty button:hover{border-color:var(--steel)}
+  .sty button[aria-pressed=true]{background:var(--steel);border-color:var(--steel);color:var(--paper)}
+  #f-prompt{min-height:210px;font-size:.92rem}
+  details.fix{margin-top:8px;font-size:.86rem;color:var(--slate)}
+  details.fix summary{cursor:pointer}
+  details.fix ul{margin:8px 0 0 18px}
+  details.fix li{margin-bottom:4px}
+
+  /* ---- conversation ---- */
+  .chat{margin:0 0 0 auto;width:min(720px,100vw);max-width:none;height:100vh;height:100dvh;max-height:none}
+  .chat[open]{display:flex}
+  .chat.src{width:min(1140px,100vw)}
+  .chat.wide{width:100vw}
+  .cv{flex:1;min-width:0;display:flex;flex-direction:column}
+  .ch{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:16px 14px 14px 24px;background:var(--steel);color:var(--paper)}
+  .ch h2{font-size:1.1rem;line-height:1.3;overflow-wrap:anywhere}
+  .ch p{font-size:.86rem;opacity:.8;margin-top:2px}
+  .ch .x{color:var(--paper)}.ch .x:hover{background:rgba(255,255,255,.14);color:#fff}
+  .cha{display:flex;flex:none}
+  .log{flex:1;min-height:0;overflow-y:auto;padding:22px 24px 12px;overscroll-behavior:contain}
+  .log>*{max-width:760px;margin-left:auto;margin-right:auto}
+  .in-t{color:var(--slate)}
+  .qs{display:flex;flex-direction:column;gap:8px;margin-top:18px;align-items:flex-start}
+  .qs button{text-align:left;font-family:var(--sans);font-size:.94rem;line-height:1.4;padding:10px 14px;border:1px solid var(--line-2);border-radius:var(--radius);background:#fff;color:var(--steel);cursor:pointer}
+  .qs button:hover{border-color:var(--signal);background:var(--signal-soft)}
+  .m{margin-bottom:20px}
+  .m.u{display:flex;justify-content:flex-end}
+  .m.u div{background:#E4ECF4;padding:10px 14px;border-radius:10px 10px 2px 10px;max-width:86%;white-space:pre-wrap;overflow-wrap:anywhere}
+  .m.b{overflow-wrap:anywhere}
+  .m.b p,.m.b ul,.m.b ol,.m.b .tw{margin-bottom:11px}
+  .m.b ul,.m.b ol{padding-left:22px}
+  .m.b li{margin-bottom:5px}
+  .m.b h4{margin:16px 0 6px;font-size:1rem}
+  .m.b hr{border:none;border-top:1px solid var(--line-2);margin:14px 0}
+  .m.b code{font-family:var(--mono);font-size:.88em;background:var(--paper-2);padding:1px 5px;border-radius:3px}
+  .tw{overflow-x:auto;border:1px solid var(--line-2);border-radius:var(--radius)}
+  .tw table{border-collapse:collapse;width:100%;font-size:.9rem;overflow-wrap:break-word}
+  .tw th,.tw td{min-width:84px;padding:8px 11px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  .tw th{background:var(--paper);font-weight:700}
+  .tw tr:last-child td{border-bottom:none}
+  .ref{font-family:var(--sans);letter-spacing:0;font-size:.78rem;font-weight:600;line-height:1.4;color:var(--steel);background:#E4ECF4;border:1px solid transparent;border-radius:4px;padding:1px 7px;margin-left:4px;cursor:pointer;vertical-align:1px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
+  .ref:hover,.ref[aria-pressed=true]{border-color:var(--signal);background:var(--signal-soft);color:#7A3F0A}
+  .ref.tmp{cursor:default;opacity:.5}
+  .etat{color:var(--slate);display:flex;gap:10px;align-items:center}
+  .etat i{width:8px;height:8px;border-radius:50%;background:var(--signal);animation:pl 1.1s ease-in-out infinite alternate}
+  @keyframes pl{from{opacity:.25}to{opacity:1}}
+  .mact{display:flex;gap:4px;margin-left:-10px}
+  .mact .btn{font-size:.82rem;padding:5px 10px}
+  .cin{border-top:1px solid var(--line-2);padding:14px 24px 16px;background:var(--paper)}
+  .cin>*{max-width:760px;margin-left:auto;margin-right:auto}
+  .cin textarea{resize:none;min-height:52px;max-height:180px;display:block}
+  .crow{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+  .seg{display:inline-flex;border:1px solid var(--line-2);border-radius:var(--radius);overflow:hidden;background:#fff}
+  .seg button{border:none;background:none;font-family:var(--sans);font-size:.85rem;padding:8px 12px;cursor:pointer;color:var(--slate)}
+  .seg button[aria-pressed=true]{background:#E4ECF4;color:var(--steel);font-weight:700}
+  .crow .sp{flex:1}
+  .sp-n{font-size:.8rem;color:var(--slate);margin-top:10px}
+  .src-p{width:400px;flex:none;border-right:1px solid var(--line-2);background:var(--paper);display:flex;flex-direction:column;min-height:0}
+  .src-h{padding:16px 12px 14px 20px;border-bottom:1px solid var(--line-2);display:flex;gap:10px;justify-content:space-between}
+  .src-h b{display:block;font-size:.95rem;overflow-wrap:anywhere}
+  .src-h span{font-size:.86rem;color:var(--slate)}
+  .src-t{padding:18px 20px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;line-height:1.6;flex:1}
+  .src-n{padding:10px 14px;border-top:1px solid var(--line-2);display:flex;justify-content:space-between}
+  @media(max-width:900px){.chat{width:100vw}.src-p{position:absolute;inset:0;width:auto;z-index:2;border:none}.ch{padding-left:18px}.log,.cin{padding-left:18px;padding-right:18px}}
+</style>
+</head>
+<body>
+<div class="wrap tool-page">
+  <a class="back" href="index.html">← Catalogue</a>
+  <section class="tool-hero">
+    <span class="eyebrow">DATA · 07</span>
+    <h1>Discuter avec ses documents</h1>
+    <p>Chaque contenu a son propre bot. Il ne connaît que les documents de ce contenu, et cite le passage d'où vient chaque réponse.</p>
+  </section>
+
+  <form class="panel" id="porte" hidden>
+    <div class="panel-body">
+      <label class="fl" for="code">Code d'accès</label>
+      <input type="password" id="code" autocomplete="current-password" />
+      <div class="msg" id="code-e" hidden>Ce code n'est pas le bon.</div>
+      <button class="btn p" style="margin-top:14px">Entrer</button>
+    </div>
+  </form>
+
+  <main id="app" hidden>
+    <div class="bar">
+      <input type="search" id="rech" placeholder="Rechercher un contenu ou un document" aria-label="Rechercher un contenu ou un document" />
+      <button class="btn p" id="b-add">Ajouter un contenu</button>
+    </div>
+    <div id="avis"></div>
+    <div class="liste" id="liste"><p class="vide">Chargement des contenus…</p></div>
+  </main>
+
+  <div class="colophon" style="margin-top:34px"><span>Gaz de Bordeaux — DATA · 07</span><span>Le texte des documents est conservé sur Netlify et transmis à Claude pour répondre</span></div>
+</div>
+
+<!-- ajout / paramétrage -->
+<dialog class="md" id="mod" aria-labelledby="mod-t">
+  <div class="mh"><h2 id="mod-t">Ajouter un contenu</h2><button class="x" id="mod-x" aria-label="Fermer"></button></div>
+  <div class="mb">
+    <div class="fg">
+      <label class="fl" id="l-docs">Documents</label>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-labelledby="l-docs">
+        <div class="drop-title">Glissez vos fichiers ici, ou cliquez pour les choisir</div>
+        <div class="drop-hint">PDF, Word, Excel, PowerPoint, CSV, texte ou image</div>
+        <input type="file" id="file" multiple hidden accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.csv,.txt,.md,.jpg,.jpeg,.png" />
+      </div>
+      <ul class="fic" id="fic"></ul>
+      <div class="fh">N'ajoutez pas de document qui contient des données de clients.</div>
+    </div>
+    <div class="fg"><label class="fl" for="f-nom">Nom du contenu</label><input type="text" id="f-nom" maxlength="120" placeholder="Ex. Catalogue des prestations Enedis" /></div>
+    <div class="fg"><label class="fl" for="f-desc">À quoi sert ce contenu ? <small>(facultatif)</small></label><input type="text" id="f-desc" maxlength="600" placeholder="Ex. Répondre aux conseillers sur les délais et les frais d'intervention" /></div>
+    <div class="fg" style="margin-bottom:4px">
+      <label class="fl" for="f-prompt">Prompt du bot</label>
+      <div class="sty" id="sty" role="group" aria-label="Style de réponse"></div>
+      <textarea id="f-prompt" maxlength="8000"></textarea>
+      <div class="fh">Un style remplace seulement le paragraphe « STYLE DE RÉPONSE ». Tout le texte est modifiable.</div>
+      <details class="fix"><summary>Ce que le bot respecte toujours, quel que soit ce prompt</summary>
+        <ul><li>Il répond à partir des documents de ce contenu seulement, et le dit quand la réponse n'y est pas.</li><li>Il indique le passage source de chaque information.</li><li>Il signale les contradictions entre documents.</li><li>Il précise quand une explication vient de ses connaissances générales.</li></ul></details>
+    </div>
+    <div id="mod-e"></div>
+  </div>
+  <div class="mf"><span class="pstatus" id="mod-s" role="status"></span><button class="btn" id="mod-c">Annuler</button><button class="btn p" id="mod-ok">Terminer</button></div>
+</dialog>
+
+<!-- conversation -->
+<dialog class="chat" id="chat" aria-labelledby="c-nom">
+  <aside class="src-p" id="src" hidden>
+    <div class="src-h"><div><b id="s-nom"></b><span id="s-rep"></span></div><button class="x" id="s-x" aria-label="Fermer le passage"></button></div>
+    <div class="src-t" id="s-txt"></div>
+    <div class="src-n"><button class="btn q" id="s-av">← Avant</button><button class="btn q" id="s-ap">Après →</button></div>
+  </aside>
+  <div class="cv">
+    <header class="ch">
+      <div><h2 id="c-nom"></h2><p id="c-inf"></p></div>
+      <div class="cha"><button class="x" id="c-new" title="Nouvelle conversation" aria-label="Nouvelle conversation"></button><button class="x" id="c-wide" title="Agrandir" aria-label="Agrandir" aria-pressed="false"></button><button class="x" id="c-x" title="Fermer" aria-label="Fermer la conversation"></button></div>
+    </header>
+    <div class="log" id="log" aria-live="polite"></div>
+    <form class="cin" id="cin">
+      <textarea id="q" rows="2" placeholder="Votre question sur ce contenu" aria-label="Votre question sur ce contenu"></textarea>
+      <div class="crow">
+        <div class="seg" id="mode" role="group" aria-label="Type de réponse"><button type="button" data-m="rapide" aria-pressed="true">Rapide</button><button type="button" data-m="approfondi" aria-pressed="false" title="Réfléchit davantage avant de répondre">Approfondie</button></div>
+        <span class="sp"></span>
+        <button type="button" class="btn" id="stop" hidden>Arrêter</button>
+        <button class="btn p" id="send">Envoyer</button>
+      </div>
+      <p class="sp-n">Le bot peut se tromper : ouvrez la source avant de vous appuyer sur une réponse. La conversation disparaît quand la page se ferme.</p>
+    </form>
+  </div>
+</dialog>
+
+<script>
+(() => {
+"use strict";
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nf = n => Number(n).toLocaleString("fr-FR");
+const pl = (n, s, p) => nf(n) + " " + (n > 1 ? (p || s + "s") : s);
+const DATA = "/.netlify/functions/contenus-data", IA = "/.netlify/functions/contenus-ai";
+const svg = p => `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"/></svg>`;
+const I = { x: svg("M4.5 4.5l9 9M13.5 4.5l-9 9"), poub: svg("M3.5 5h11M7 5V3.5h4V5M5 5l.7 9.5h6.6L13 5"), grand: svg("M3 7V3h4M15 7V3h-4M3 11v4h4M15 11v4h-4"), neuf: svg("M9 4v10M4 9h10") };
+$("mod-x").innerHTML = $("c-x").innerHTML = $("s-x").innerHTML = I.x; $("c-wide").innerHTML = I.grand; $("c-new").innerHTML = I.neuf;
+
+/* ---------------- prompt du bot ---------------- */
+const STYLES = [
+  ["Clair", "clair et direct. Commence par la réponse, puis donne les conditions, les exceptions et les chiffres utiles. Phrases courtes, vocabulaire courant ; explique un terme technique ou juridique la première fois que tu l'emploies."],
+  ["Très technique", "pointu, pour des spécialistes. Emploie les termes exacts des documents et donne les références précises : articles, normes, codes, valeurs, unités, tolérances. Ne vulgarise pas et n'omets aucune condition."],
+  ["Très imagé", "imagé et pédagogique. Explique d'abord l'idée avec une comparaison de la vie courante, puis ce que disent les documents. Donne un exemple concret. Évite le jargon ; si un terme officiel est nécessaire, traduis-le en mots simples."],
+  ["Synthétique", "très court. La réponse en une à trois phrases ou cinq puces au plus. Aucun détail non demandé, sauf une condition qui changerait la réponse."],
+  ["Juridique", "rigoureux. Cite entre guillemets les mots exacts de la clause ou de l'article, puis explique-les. Distingue ce qui est obligatoire, possible ou interdit, et relève délais, conditions, exceptions et ambiguïtés. Ne conclus pas au-delà du texte et signale quand l'avis d'un juriste est nécessaire."]
+];
+const PROMPT = "Tu es l'expert de ce contenu pour les équipes de Gaz de Bordeaux.\n\nPUBLIC : des collègues qui connaissent l'entreprise, mais pas forcément ces documents.\n\nSTYLE DE RÉPONSE : " + STYLES[0][1];
+const RE_STYLE = /STYLE DE RÉPONSE\s*:[^\n]*(?:\n(?!\s*\n)[^\n]*)*/i;
+function stylesUI() {
+  const t = $("f-prompt").value;
+  $("sty").innerHTML = STYLES.map(([n, s], i) => `<button type="button" data-i="${i}" aria-pressed="${t.includes(s)}">${n}</button>`).join("");
+}
+$("sty").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const l = "STYLE DE RÉPONSE : " + STYLES[b.dataset.i][1], f = $("f-prompt");
+  f.value = RE_STYLE.test(f.value) ? f.value.replace(RE_STYLE, () => l) : (f.value.trim() + "\n\n" + l).trim();
+  stylesUI();
+};
+$("f-prompt").oninput = stylesUI;
+
+/* ---------------- appels serveur ---------------- */
+let code = ""; try { code = localStorage.getItem("contenus_code") || ""; } catch {}
+async function api(url, corps, opt) {
+  let r;
+  try { r = await fetch(url, { method: corps ? "POST" : "GET", headers: { ...(corps ? { "content-type": "application/json" } : {}), ...(code ? { "x-code": encodeURIComponent(code) } : {}) }, body: corps ? JSON.stringify(corps) : undefined, ...opt }); }
+  catch (e) { if (e.name === "AbortError") throw e; throw new Error("La plateforme ne répond pas. Vérifiez votre connexion, puis réessayez."); }
+  if (r.ok) return r;
+  let d = {}; try { d = await r.json(); } catch {}
+  const e = new Error(d.message || d.error || (r.status === 404 ? "La fonction serveur est introuvable : vérifiez que les fichiers contenus-data.mjs et contenus-ai.mjs sont en ligne." : "Erreur " + r.status + ". Réessayez."));
+  e.status = r.status; if (r.status === 401) porte(!!code); throw e;
+}
+const poster = async (url, corps) => (await api(url, corps)).json();
+function porte(faux) { $("porte").hidden = false; $("app").hidden = true; $("code-e").hidden = !faux; for (const d of [$("mod"), $("chat")]) if (d.open) d.close(); $("code").focus(); }
+$("porte").onsubmit = e => { e.preventDefault(); code = $("code").value.trim(); try { localStorage.setItem("contenus_code", code); } catch {} charger(); };
+
+/* ---------------- liste ---------------- */
+let L = [];
+async function charger() {
+  try {
+    L = (await (await api(DATA + "?liste=1")).json()).contenus;
+    $("porte").hidden = true; $("app").hidden = false; dessiner();
+    const c = L.find(x => "#" + x.id === location.hash); if (c && !$("chat").open) ouvrir(c);
+  } catch (e) { if (e.status !== 401) { $("app").hidden = false; $("liste").innerHTML = `<div class="vide"><b>Les contenus n'ont pas pu être chargés</b>${esc(e.message)}<br><button class="btn" id="re">Réessayer</button></div>`; $("re").onclick = charger; } }
+}
+const sansAcc = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function dessiner() {
+  const f = sansAcc($("rech").value.trim());
+  const l = L.filter(c => !f || sansAcc([c.nom, c.description, c.resume, ...c.docs.map(d => d.nom)].join(" ")).includes(f));
+  if (!L.length) { $("liste").innerHTML = `<div class="vide"><b>Aucun contenu pour l'instant</b>Déposez un ou plusieurs documents : leur bot sera prêt à répondre.<br><button class="btn p" data-a="add">Ajouter un contenu</button></div>`; return; }
+  $("liste").innerHTML = l.map(c => {
+    const manque = c.docs.reduce((s, d) => s + (d.manque || []).length, 0);
+    return `<article class="ct" data-id="${c.id}"><div class="ct-m"><h2>${esc(c.nom)}</h2>${c.description || c.resume ? `<p class="ct-r">${esc(c.description || c.resume)}</p>` : ""}
+      <p class="ct-d"><b>${pl(c.docs.length, "document")}</b> : ${c.docs.slice(0, 4).map(d => esc(d.nom)).join(", ")}${c.docs.length > 4 ? ` et ${c.docs.length - 4} de plus` : ""}</p>
+      ${manque ? `<p class="ct-w">${pl(manque, "page")} non lue${manque > 1 ? "s" : ""} : voir Paramétrer</p>` : ""}</div>
+      <div class="ct-a"><button class="btn p" data-a="chat">Discuter</button><button class="btn q" data-a="param">Paramétrer</button><button class="btn q d ico" data-a="sup" title="Supprimer" aria-label="Supprimer ${esc(c.nom)}">${I.poub}</button></div></article>`;
+  }).join("") || `<p class="vide">Aucun contenu ne correspond à « ${esc($("rech").value)} ».</p>`;
+}
+$("rech").oninput = dessiner;
+function avis(t, w) { $("avis").innerHTML = t ? `<div class="msg${w ? " w" : ""}">${esc(t)}</div>` : ""; }
+$("liste").onclick = async e => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  if (b.dataset.a === "add") return editer(null);
+  const c = L.find(x => x.id === b.closest(".ct").dataset.id);
+  if (b.dataset.a === "chat") return ouvrir(c);
+  if (b.dataset.a === "param") return editer(c);
+  if (!confirm(`Supprimer « ${c.nom} », ses documents et son bot ? Cette action est définitive, pour tout le monde.`)) return;
+  try { await poster(DATA, { action: "supprimer", id: c.id }); convs.delete(c.id); L = L.filter(x => x !== c); avis(""); dessiner(); } catch (x) { avis(x.message); }
+};
+
+/* ================= lecture des fichiers, dans le navigateur =================
+   Chaque lecteur rend { sections: [{ l: repère, t: texte }], pages, scans: [n° de page] }.
+   Les bibliothèques ne sont chargées qu'au premier fichier qui en a besoin. */
+const libs = {};
+const lib = f => libs[f] ||= new Promise((ok, ko) => { const s = document.createElement("script"); s.src = f; s.onload = ok; s.onerror = () => { delete libs[f]; ko(new Error("Le fichier " + f + " est absent du site.")); }; document.head.append(s); });
+const net = s => s.replace(/\u0000/g, "").replace(/[ \t\u00a0\u202f]+/g, m => m.length > 2 ? "   " : " ").replace(/ +\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+const utile = s => (s.match(/[\p{L}\p{N}]/gu) || []).length;
+// Texte sans pages (Word, texte) : blocs d'environ 2 500 caractères, coupés aux titres et aux paragraphes.
+function decouper(paras) {
+  const out = []; let t = "", titre = "", debut = "";
+  const vider = () => { if (net(t)) out.push({ l: "partie " + (out.length + 1) + (debut ? " · " + debut.slice(0, 90) : ""), t: net(t) }); t = ""; };
+  for (const p of paras) for (let k = 0; k < p.t.length; k += 6000) {
+    const s = p.t.slice(k, k + 6000);
+    if (t && (t.length + s.length > 2500 || (p.titre && t.length > 900))) vider();
+    if (p.titre) titre = s;
+    if (!t) debut = titre;
+    t += s + "\n";
+  }
+  vider(); return out;
+}
+
+async function lirePDF(buf) {
+  await lib("pdf.min.js"); pdfjsLib.GlobalWorkerOptions.workerSrc = "pdf.worker.min.js";
+  let pdf; try { pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise; }
+  catch (e) { throw new Error(e.name === "PasswordException" ? "PDF protégé par un mot de passe : enregistrez-en une copie sans protection." : "PDF illisible ou endommagé."); }
+  const sections = [], scans = [], O = pdfjsLib.OPS, images = new Set([O.paintImageXObject, O.paintInlineImageXObject, O.paintImageMaskXObject, O.paintJpegXObject]);
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n); let t = "", px = null, py = null;
+    for (const it of (await page.getTextContent()).items) {
+      if (!it.str.trim()) continue;   // les espaces sont recalculés d'après les positions
+      const x = it.transform[4], y = it.transform[5], h = it.height || Math.abs(it.transform[3]) || 10;
+      if (py !== null && Math.abs(y - py) > h * .5) t += (Math.abs(y - py) > h * 2.2 ? "\n\n" : "\n");
+      else if (px !== null && x - px > h) t += "   ";                       // colonne d'un tableau
+      else if (px !== null && x - px > h * .15 && !/\s$/.test(t) && !/^\s/.test(it.str)) t += " ";
+      t += it.str; px = x + it.width; py = y;
+    }
+    t = net(t.replace(/(\p{Ll})[-\u00ad]\n(\p{Ll})/gu, "$1$2"));
+    const casse = (t.match(/[\ufffd\ue000-\uf8ff\u0001-\u0008]/g) || []).length > t.length * .1;  // police sans table de caractères
+    let scan = casse;
+    if (!scan && utile(t) < 40) scan = (await page.getOperatorList()).fnArray.some(f => images.has(f));
+    if (scan) scans.push(n);
+    sections.push({ l: "p. " + n, t: casse ? "" : t }); page.cleanup();
+  }
+  const pages = pdf.numPages; await pdf.destroy();
+  return { sections, pages, scans };
+}
+async function imagesPDF(file, scans, sur) {   // rend les pages scannées en images, une par une
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  try { for (const n of scans) { const p = await pdf.getPage(n), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: 1900 / Math.max(v0.width, v0.height) });
+    const c = document.createElement("canvas"); c.width = v.width; c.height = v.height;
+    await p.render({ canvasContext: c.getContext("2d"), viewport: v }).promise; await sur(n, c); c.width = 0; p.cleanup(); } } finally { await pdf.destroy(); }
+}
+
+const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+async function zip(buf) { await lib("jszip.min.js"); try { return await JSZip.loadAsync(buf); } catch { throw new Error("Fichier illisible, endommagé ou protégé par un mot de passe."); } }
+const xml = async (z, f) => z.file(f) ? new DOMParser().parseFromString(await z.file(f).async("string"), "application/xml") : null;
+async function lireWord(buf) {
+  const z = await zip(buf), doc = await xml(z, "word/document.xml"); if (!doc) throw new Error("Ce fichier n'est pas un document Word valide.");
+  const val = (e, n) => { const x = e && e.getElementsByTagNameNS(W, n)[0]; return x ? x.getAttributeNS(W, "val") : null; };
+  const enf = (e, n) => e ? [...e.children].find(c => c.localName === n) : null;
+  // Styles (titres, numérotation héritée) et numérotation automatique : « Article 4.2 » n'est pas écrit dans le texte.
+  const styles = {}, num = {}, abs = {};
+  for (const s of (await xml(z, "word/styles.xml"))?.getElementsByTagNameNS(W, "style") || []) {
+    const np = s.getElementsByTagNameNS(W, "numPr")[0];
+    styles[s.getAttributeNS(W, "styleId")] = { base: val(s, "basedOn"), nom: val(s, "name") || "", niv: val(s, "outlineLvl"), num: np && val(np, "numId"), ilvl: np && val(np, "ilvl") };
+  }
+  const herite = (id, k) => { for (let i = 0; id && styles[id] && i < 12; i++, id = styles[id].base) if (styles[id][k] != null) return styles[id][k]; return null; };
+  const nx = await xml(z, "word/numbering.xml");
+  if (nx) {
+    for (const a of nx.getElementsByTagNameNS(W, "abstractNum")) { const N = abs[a.getAttributeNS(W, "abstractNumId")] = {};
+      for (const l of a.getElementsByTagNameNS(W, "lvl")) N[l.getAttributeNS(W, "ilvl")] = { deb: +(val(l, "start") ?? 1), fmt: val(l, "numFmt"), txt: val(l, "lvlText") || "", style: val(l, "pStyle") }; }
+    for (const n of nx.getElementsByTagNameNS(W, "num")) { const o = {}; for (const v of n.getElementsByTagNameNS(W, "lvlOverride")) { const d = val(v, "startOverride"); if (d != null) o[v.getAttributeNS(W, "ilvl")] = +d; }
+      num[n.getAttributeNS(W, "numId")] = { a: val(n, "abstractNumId"), o }; }
+  }
+  const romain = n => [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]].reduce((s, [v, r]) => { while (n >= v) { s += r; n -= v; } return s; }, "");
+  const lettre = n => String.fromCharCode(97 + (n - 1) % 26).repeat(Math.ceil(n / 26));
+  const ecrire = (n, f) => f === "lowerLetter" ? lettre(n) : f === "upperLetter" ? lettre(n).toUpperCase() : f === "lowerRoman" ? romain(n) : f === "upperRoman" ? romain(n).toUpperCase() : f === "decimalZero" ? String(n).padStart(2, "0") : String(n);
+  const compte = {}, vus = {};
+  function numero(p, st) {
+    const np = enf(enf(p, "pPr"), "numPr"); const id = np ? val(np, "numId") ?? herite(st, "num") : herite(st, "num"); if (!id || id === "0" || !num[id]) return "";
+    const N = abs[num[id].a]; if (!N) return "";
+    let k = np && val(np, "ilvl"); if (k == null) k = Object.keys(N).find(i => N[i].style === st) ?? herite(st, "ilvl") ?? 0; k = +k;
+    if (!N[k]) return ""; const C = compte[num[id].a] ||= {};
+    if (num[id].o[k] != null && !vus[id + "/" + k]) { vus[id + "/" + k] = 1; C[k] = num[id].o[k] - 1; }
+    C[k] = (C[k] ?? N[k].deb - 1) + 1; for (const j in C) if (+j > k) delete C[j];
+    if (N[k].fmt === "bullet") return "- "; if (N[k].fmt === "none") return "";
+    return N[k].txt.replace(/%(\d)/g, (_, d) => { const j = d - 1; if (C[j] == null) C[j] = N[j] ? N[j].deb : 1; return ecrire(C[j], N[j] && N[j].fmt); }) + " ";
+  }
+  function texte(e) { let t = "";
+    for (const c of e.childNodes) { const n = c.localName;
+      if (n === "t") t += c.textContent; else if (n === "tab") t += "   "; else if (n === "br" || n === "cr") t += "\n"; else if (n === "noBreakHyphen") t += "-";
+      else if (n === "footnoteReference") t += ` (note ${c.getAttributeNS(W, "id")})`;
+      else if (["del", "moveFrom", "Fallback", "pPr", "rPr", "instrText"].includes(n)) continue;
+      else if (n === "p") t += "\n" + texte(c); else if (c.childNodes && c.childNodes.length) t += texte(c); }
+    return t; }
+  const paras = [];
+  (function corps(e) { for (const c of e.children) {
+    if (c.localName === "p") { const st = val(enf(c, "pPr"), "pStyle"), t = texte(c).trim(); if (!t) continue;
+      const titre = /^(heading|titre|title)/i.test((styles[st] || {}).nom || "") || (herite(st, "niv") != null && herite(st, "niv") !== "9");
+      paras.push({ t: numero(c, st) + t, titre: titre && t.length < 200 }); }
+    else if (c.localName === "tbl") { for (const r of c.children) if (r.localName === "tr") { const l = [...r.children].filter(x => x.localName === "tc").map(x => texte(x).trim().replace(/\n+/g, " / ")); if (l.some(Boolean)) paras.push({ t: l.join(" | ") }); } }
+    else if (["sdt", "sdtContent", "ins", "moveTo", "customXml"].includes(c.localName)) corps(c);
+  } })(doc.getElementsByTagNameNS(W, "body")[0]);
+  const notes = await xml(z, "word/footnotes.xml");
+  for (const n of notes?.getElementsByTagNameNS(W, "footnote") || []) { const t = texte(n).trim(); if (t && !n.getAttributeNS(W, "type")) paras.push({ t: `Note ${n.getAttributeNS(W, "id")} : ${t}` }); }
+  return { sections: decouper(paras), scans: [] };
+}
+
+async function lirePPT(buf) {
+  const z = await zip(buf), num = f => +f.match(/(\d+)\.xml$/)[1], sections = [];
+  const l = Object.keys(z.files).filter(f => /^ppt\/slides\/slide\d+\.xml$/.test(f)).sort((a, b) => num(a) - num(b)); if (!l.length) throw new Error("Ce fichier n'est pas une présentation PowerPoint valide.");
+  const lire = d => d ? [...d.getElementsByTagName("a:p")].map(p => [...p.getElementsByTagName("a:t")].map(t => t.textContent).join("")).filter(s => s.trim()).join("\n") : "";
+  for (const f of l) {
+    const rel = await xml(z, f.replace("slides/", "slides/_rels/") + ".rels"), n = rel && [...rel.getElementsByTagName("Relationship")].map(r => r.getAttribute("Target")).find(t => /notesSlide/.test(t));
+    const notes = n ? lire(await xml(z, n.replace("../", "ppt/"))) : "";
+    sections.push({ l: "diapo " + num(f), t: net(lire(await xml(z, f)) + (utile(notes) > 5 ? "\n\nNotes : " + notes : "")) });
+  }
+  return { sections, pages: l.length, scans: [] };
+}
+
+const lignes = (nom, rows) => {  // rows : [[n° de ligne, [cellules]]] ; l'en-tête est rappelé en tête de chaque bloc
+  const out = []; if (!rows.length) return out;
+  const tete = rows[0][1].join(" | ").slice(0, 1500); let t = "", de = 0, a = 0;
+  const vider = () => { if (t) out.push({ l: `${nom ? nom + ", " : ""}ligne${a > de ? "s" : ""} ${de}${a > de ? "–" + a : ""}`, t: (de === rows[0][0] ? "" : "En-tête : " + tete + "\n") + t.trim() }); t = ""; };
+  for (const [n, c] of rows) { const s = c.join(" | ").slice(0, 8000); if (t && t.length + s.length > 2800) vider(); if (!t) de = n; a = n; t += n + " : " + s + "\n"; }
+  vider(); return out;
+};
+async function lireExcel(buf) {
+  await lib("exceljs.min.js"); const wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.load(buf); } catch { throw new Error("Classeur illisible, endommagé ou protégé par un mot de passe."); }
+  const date = d => { const p = n => String(n).padStart(2, "0"), h = d.getUTCHours() || d.getUTCMinutes(); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}${h ? ` ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}` : ""}`; };
+  const v = (x, f) => { if (x == null) return ""; if (x instanceof Date) return isNaN(x) ? "" : date(x);
+    if (typeof x === "number") return /%/.test(f || "") ? (+(x * 100).toFixed(4)).toLocaleString("fr-FR", { maximumFractionDigits: 4 }) + " %" : String(+x.toPrecision(14)).replace(".", ",");
+    if (typeof x === "boolean") return x ? "VRAI" : "FAUX";
+    if (typeof x === "object") return x.richText ? x.richText.map(r => r.text).join("") : x.error ? x.error : "result" in x || "formula" in x || "sharedFormula" in x ? v(x.result, f) : x.text != null ? v(x.text, f) : "";
+    return String(x).replace(/\s+/g, " ").trim(); };
+  const sections = [];
+  wb.eachSheet(ws => { const rows = [];
+    ws.eachRow((r, n) => { const c = []; r.eachCell({ includeEmpty: true }, (x, k) => { c[k - 1] = x.isMerged && x.master !== x ? "" : v(x.value, x.numFmt); }); if (c.some(Boolean)) { while (!c[c.length - 1]) c.pop(); rows.push([n, Array.from(c, y => y || "")]); } });
+    sections.push(...lignes("feuille " + ws.name, rows)); });
+  return { sections, scans: [] };
+}
+function decoder(buf) { try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { return new TextDecoder("windows-1252").decode(buf); } }
+function lireCSV(buf) {
+  const s = decoder(buf).replace(/^\ufeff/, ""), l1 = s.split("\n")[0], sep = [";", "\t", ","].sort((a, b) => l1.split(b).length - l1.split(a).length)[0];
+  const rows = []; let r = [], c = "", g = false, n = 1;
+  const fin = () => { r.push(c.replace(/\s+/g, " ").trim()); c = ""; };
+  for (let i = 0; i < s.length; i++) { const x = s[i];
+    if (g) { if (x === '"') { if (s[i + 1] === '"') { c += '"'; i++; } else g = false; } else c += x; }
+    else if (x === '"' && !c) g = true; else if (x === sep) fin();
+    else if (x === "\n") { fin(); if (r.some(Boolean)) rows.push([n, r]); r = []; n++; } else c += x; }
+  fin(); if (r.some(Boolean)) rows.push([n, r]);
+  return { sections: lignes("", rows), scans: [] };
+}
+const ANCIENS = { doc: "docx", xls: "xlsx", ppt: "pptx" };
+async function lire(f) {
+  const ext = (f.name.match(/\.([^.]+)$/) || ["", ""])[1].toLowerCase();
+  if (ANCIENS[ext]) throw new Error(`Ancien format .${ext} : ouvrez le fichier et enregistrez-le en .${ANCIENS[ext]}.`);
+  if (f.size > 80e6) throw new Error("Fichier de plus de 80 Mo : découpez-le ou compressez-le.");
+  if (["jpg", "jpeg", "png"].includes(ext)) return { sections: [{ l: "image", t: "" }], pages: 1, scans: [1], image: true };
+  const g = { pdf: lirePDF, docx: lireWord, xlsx: lireExcel, xlsm: lireExcel, pptx: lirePPT, csv: lireCSV, txt: b => ({ sections: decouper(decoder(b).split(/\r?\n/).map(t => ({ t }))), scans: [] }) }; g.md = g.txt;
+  if (!g[ext]) throw new Error("Format non pris en charge.");
+  const r = await g[ext](await f.arrayBuffer());
+  if (!r.scans.length && r.sections.reduce((s, x) => s + utile(x.t), 0) < 10) throw new Error("Aucun texte trouvé dans ce fichier.");
+  return r;
+}
+
+/* ================= ajouter / paramétrer ================= */
+let E = null;   // { c: contenu modifié ou null, id, docs: [{ id, nom, type, etat, … }], occupe }
+const ident = p => p + Array.from(crypto.getRandomValues(new Uint8Array(9)), b => (b % 36).toString(36)).join("") + Date.now().toString(36);
+function editer(c) {
+  E = { c, id: c ? c.id : ident("ct-"), occupe: false, docs: c ? c.docs.map(d => ({ ...d, garde: true })) : [] };
+  $("mod-t").textContent = c ? "Paramétrer « " + c.nom + " »" : "Ajouter un contenu"; $("mod-ok").textContent = c ? "Enregistrer" : "Terminer";
+  $("f-nom").value = c ? c.nom : ""; $("f-desc").value = c ? c.description : ""; $("f-prompt").value = c ? c.prompt || PROMPT : PROMPT;
+  E.depart = etatForm(); $("mod-e").innerHTML = ""; $("mod-s").textContent = ""; stylesUI(); fichiers(); $("mod").showModal(); $("mod").querySelector(".mb").scrollTop = 0;
+}
+const etatForm = () => JSON.stringify([$("f-nom").value, $("f-desc").value, $("f-prompt").value, E.docs.map(d => d.id)]);
+$("b-add").onclick = () => editer(null);
+function fermerMod() { if (E.occupe) return; if (etatForm() !== E.depart && !confirm("Fermer sans enregistrer ?")) return; $("mod").close(); }
+$("mod-x").onclick = $("mod-c").onclick = fermerMod; $("mod").addEventListener("cancel", e => { e.preventDefault(); fermerMod(); });
+function fichiers() {
+  $("fic").innerHTML = E.docs.map(d => {
+    let s, k = "";
+    if (d.etat === "lecture") s = "Lecture…"; else if (d.err) { s = d.err; k = "e"; }
+    else {
+      const sc = d.garde ? 0 : d.scans.length;
+      s = [d.pages ? pl(d.pages, d.type === "pptx" ? "diapo" : "page") : "", d.car ? nf(d.car) + " caractères" : ""].filter(Boolean).join(" · ");
+      if (sc) { s += (s ? " · " : "") + (d.image ? "sera lue par l'IA" : `${pl(sc, "page")} scannée${sc > 1 ? "s" : ""}, lue${sc > 1 ? "s" : ""} par l'IA`); }
+      if (d.manque && d.manque.length) { s += ` · non lue${d.manque.length > 1 ? "s" : ""} : p. ${d.manque.join(", ")}`; k = "w"; }
+    }
+    return `<li><span class="fn">${esc(d.nom)}<span class="fs ${k}">${esc(s)}</span></span><button class="x" data-r="${d.id}" aria-label="Retirer ${esc(d.nom)}" ${E.occupe ? "disabled" : ""}>${I.x}</button></li>`;
+  }).join("");
+  $("mod-ok").disabled = E.occupe || !E.docs.some(d => !d.err) || E.docs.some(d => d.etat === "lecture");
+  for (const i of ["f-nom", "f-desc", "f-prompt", "mod-c", "mod-x"]) $(i).disabled = E.occupe;
+}
+$("fic").onclick = e => { const b = e.target.closest("[data-r]"); if (!b || E.occupe) return; E.docs = E.docs.filter(d => d.id !== b.dataset.r); fichiers(); };
+async function ajouter(fs) {
+  if (E.occupe) return; const moi = E;
+  const neufs = [...fs].filter(f => !moi.docs.some(d => d.file && d.file.name === f.name && d.file.size === f.size))
+    .map(f => ({ id: ident("d-"), nom: f.name, type: (f.name.split(".").pop() || "").toLowerCase().slice(0, 10), file: f, etat: "lecture", scans: [] }));
+  moi.docs.push(...neufs); if (!neufs.length) return;
+  if (!$("f-nom").value) $("f-nom").value = neufs[0].nom.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").slice(0, 120);
+  fichiers();
+  for (const d of neufs) {   // l'un après l'autre : un gros PDF occupe déjà beaucoup de mémoire
+    try { Object.assign(d, await lire(d.file)); d.car = d.sections.reduce((s, x) => s + x.t.length, 0); }
+    catch (e) { d.err = e.message || "Fichier illisible."; }
+    d.etat = ""; if (E === moi) fichiers();
+  }
+}
+$("drop").onclick = () => $("file").click(); $("drop").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } };
+$("file").onclick = e => e.stopPropagation(); $("file").onchange = e => { ajouter(e.target.files); e.target.value = ""; };
+for (const t of ["dragover", "dragleave", "drop"]) $("mod").addEventListener(t, e => { e.preventDefault(); $("drop").classList.toggle("over", t === "dragover"); if (t === "drop") ajouter(e.dataTransfer.files); });
+
+// Pages scannées : une image par page, trois à la fois, un second essai en cas d'échec.
+async function lireScans(d, avance) {
+  d.manque = []; const file = new Set();
+  const page = async (n, c) => {
+    const image = c.toDataURL("image/jpeg", .82).split(",")[1];
+    for (let essai = 0; ; essai++) try { const t = (await poster(IA, { action: "lire_page", image })).texte || ""; d.sections[n - 1].t = /^\[page vide\]$/i.test(t.trim()) ? "" : net(t); break; }
+      catch (e) { if (e.status === 401) throw e; if (essai) { d.manque.push(n); d.raison = e.message; break; } await new Promise(r => setTimeout(r, 2500)); }
+    avance();
+  };
+  const lancer = async (n, c) => { while (file.size >= 3) await Promise.race(file); const p = page(n, c).finally(() => file.delete(p)); file.add(p); };
+  if (d.image) {
+    const b = await createImageBitmap(d.file).catch(() => { throw new Error("Image illisible : " + d.nom); }), k = Math.min(1, 1900 / Math.max(b.width, b.height)), c = document.createElement("canvas");
+    c.width = b.width * k; c.height = b.height * k; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); await lancer(1, c);
+  } else await imagesPDF(d.file, d.scans, lancer);
+  await Promise.all(file); d.manque.sort((a, b) => a - b); d.scannees = d.scans.length; d.scans = [];
+}
+async function envoyer(d) {
+  // Morceaux d'environ 2 Mo : Netlify refuse les envois de plus de 6 Mo.
+  const S = d.sections.flatMap(s => { const l = []; for (let k = 0; k === 0 || k < s.t.length; k += 18000) l.push({ l: s.l + (k ? " (suite)" : ""), t: s.t.slice(k, k + 18000) }); return l; });
+  let lot = [], n = 0, partie = 0; const pousser = async () => { if (lot.length) await poster(DATA, { action: "texte", id: E.id, doc: d.id, partie: partie++, sections: lot }); lot = []; n = 0; };
+  for (const s of S) { if (n > 2e6) await pousser(); lot.push(s); n += s.t.length + 40; }
+  await pousser(); d.parties = partie; d.nbSections = S.length; d.car = S.reduce((x, s) => x + s.t.length, 0); d.envoye = true;
+}
+$("mod-ok").onclick = async () => {
+  const err = t => { $("mod-e").innerHTML = t ? `<div class="msg">${esc(t)}</div>` : ""; if (t) $("mod-e").scrollIntoView({ block: "nearest" }); }; err("");
+  const nom = $("f-nom").value.trim(); if (!nom) { err("Donnez un nom au contenu."); $("f-nom").focus(); return; }
+  E.occupe = true; fichiers(); const dire = t => { $("mod-s").textContent = t; }, docs = E.docs.filter(d => !d.err);
+  try {
+    if (docs.reduce((s, d) => s + d.car, 0) > 8e6) throw new Error("Ce contenu est trop volumineux (plus de 8 millions de caractères, environ 3 000 pages). Répartissez les documents en plusieurs contenus.");
+    const aLire = docs.reduce((s, d) => s + (d.garde ? 0 : d.scans.length), 0); let lues = 0;
+    if (aLire) dire(`Lecture des pages scannées : 0 sur ${aLire}`);
+    for (const d of docs) if (!d.garde && d.scans.length) await lireScans(d, () => dire(`Lecture des pages scannées : ${++lues} sur ${aLire}`));
+    const vide = docs.find(d => !d.garde && !d.envoye && !d.sections.some(s => utile(s.t) > 3));
+    if (vide) { vide.err = "Aucune page n'a pu être lue. " + (vide.raison || ""); throw new Error(`« ${vide.nom} » n'a pas pu être lu : retirez-le ou réessayez avec un autre fichier. ${vide.raison || ""}`); }
+    let k = 0; for (const d of docs) if (!d.garde && !d.envoye) { dire(`Enregistrement : ${++k} sur ${docs.filter(x => !x.garde).length}`); await envoyer(d); }
+    dire("Enregistrement…"); const c0 = E.c;
+    const { fiche } = await poster(DATA, { action: "enregistrer", id: E.id, version: c0 ? c0.version : 0, nom, description: $("f-desc").value.trim(), prompt: $("f-prompt").value.trim(),
+      docs: docs.map(d => ({ id: d.id, nom: d.nom, type: d.type, parties: d.parties, sections: d.garde ? d.sections : d.nbSections, car: d.car, pages: d.pages || 0, scannees: d.scannees || 0, manque: d.manque || [] })) });
+    const change = !c0 || docs.some(d => !d.garde) || docs.length !== c0.docs.length;
+    const c = { ...fiche, resume: c0 ? c0.resume : "", questions: c0 ? c0.questions : [] };
+    L = c0 ? L.map(x => x.id === c.id ? c : x) : [c, ...L]; if (!c0) $("rech").value = "";
+    E.occupe = false; fichiers(); $("mod").close(); const m = docs.reduce((s, d) => s + (d.manque || []).length, 0);
+    avis(m && change ? `« ${nom} » est prêt, mais ${pl(m, "page")} n'${m > 1 ? "ont" : "a"} pas pu être lue${m > 1 ? "s" : ""}. Le détail est dans Paramétrer.` : "", true); dessiner();
+    // Résumé et questions proposées : un confort, le bot répond déjà sans eux.
+    if (change) poster(IA, { action: "presenter", id: c.id }).then(p => { const x = L.find(y => y.id === c.id); if (x) { x.resume = p.resume; x.questions = p.questions; dessiner(); if (conv && conv.c.id === c.id && !conv.m.length) journal(); } }).catch(() => {});
+  } catch (e) { E.occupe = false; fichiers(); dire(""); err(e.status === 409 ? e.message + " Fermez cette fenêtre et rechargez la page avant de recommencer." : e.message); }
+};
+
+/* ================= conversation : une par contenu ================= */
+const convs = new Map(); let conv = null, mode = "rapide";
+function ouvrir(c) {
+  conv = convs.get(c.id); if (!conv) convs.set(c.id, conv = { m: [], ctl: null, suivi: false, brouillon: "" }); conv.c = c;
+  $("c-nom").textContent = c.nom; $("c-inf").textContent = "Répond à partir de " + pl(c.docs.length, "document");
+  $("q").value = conv.brouillon; source(null); journal(); if (!$("chat").open) $("chat").showModal(); history.replaceState(null, "", "#" + c.id); etatChat(); $("log").scrollTop = 1e9; $("q").focus();
+}
+$("chat").addEventListener("close", () => { if (conv) conv.brouillon = $("q").value; conv = null; history.replaceState(null, "", location.pathname); });
+$("c-x").onclick = () => $("chat").close();
+$("c-wide").onclick = () => { const w = $("chat").classList.toggle("wide"); $("c-wide").setAttribute("aria-pressed", w); };
+$("c-new").onclick = () => { if (conv.ctl) conv.ctl.abort(); const c = conv.c; convs.delete(c.id); $("q").value = ""; ouvrir(c); };
+$("mode").onclick = e => { const b = e.target.closest("button"); if (!b) return; mode = b.dataset.m; for (const x of $("mode").children) x.setAttribute("aria-pressed", x === b); };
+function etatChat() { const o = !!conv.ctl; $("send").hidden = o; $("stop").hidden = !o; }
+
+/* mise en forme : Markdown simple, tout est échappé */
+const inl = (s, m) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
+  .replace(/\s*\[\[(\d+:\d+)\]\]/g, (_, k) => { const x = m.sources && m.sources[k]; return x ? `<button type="button" class="ref" data-k="${k}" title="${esc(x.nom + " · " + x.repere)}">${esc(conv.c.docs.length > 1 ? x.nom.replace(/\.[^.]+$/, "").slice(0, 24) + " · " + x.repere : x.repere)}</button>` : m.sources ? "" : `<span class="ref tmp">source</span>`; });
+const BLOC = /^\s*(\||#{1,6}\s|[-*•]\s+|\d+[.)]\s+|(---|\*\*\*)\s*$)/;
+function md(src, m) {
+  const T = String(src).replace(/\r/g, "").replace(/\[\[?[\d:]*\]?$/, m.sources ? "$&" : "").split("\n"); let out = "", i = 0;
+  while (i < T.length) { const l = T[i];
+    if (/^\s*\|/.test(l)) { const r = []; while (i < T.length && /^\s*\|/.test(T[i])) r.push(T[i++]);
+      const cel = x => x.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim()), sep = r.length > 1 && /^[\s|:\-]+$/.test(r[1]);
+      out += `<div class="tw"><table>${sep ? `<thead><tr>${cel(r[0]).map(c => `<th>${inl(c, m)}</th>`).join("")}</tr></thead>` : ""}<tbody>${(sep ? r.slice(2) : r).map(x => `<tr>${cel(x).map(c => `<td>${inl(c, m)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`; continue; }
+    if (/^\s*#{1,6}\s/.test(l)) { out += `<h4>${inl(l.replace(/^\s*#{1,6}\s/, ""), m)}</h4>`; i++; continue; }
+    if (/^\s*(---|\*\*\*)\s*$/.test(l)) { out += "<hr>"; i++; continue; }
+    const li = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/.exec(l);
+    if (li) { const ol = /\d/.test(li[2]), n0 = li[1].length; let h = ol ? `<ol start="${parseInt(li[2], 10)}">` : "<ul>";   // un niveau de sous-liste
+      while (i < T.length) { const x = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/.exec(T[i]); if (!x || (x[1].length <= n0 && /\d/.test(x[2]) !== ol)) break;
+        if (x[1].length > n0) { let s = ""; while (i < T.length) { const y = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/.exec(T[i]); if (!y || y[1].length <= n0) break; s += `<li>${inl(y[3], m)}</li>`; i++; } h = h.replace(/<\/li>$/, "") + `<ul>${s}</ul></li>`; }
+        else { h += `<li>${inl(x[3], m)}</li>`; i++; if (T[i] === "" && /^\s*([-*•]|\d+[.)])\s/.test(T[i + 1] || "")) i++; } }
+      out += h + (ol ? "</ol>" : "</ul>"); continue; }
+    if (!l.trim()) { i++; continue; }
+    const p = [l]; i++; while (i < T.length && T[i].trim() && !BLOC.test(T[i])) p.push(T[i++]);
+    out += `<p>${p.map(x => inl(x, m)).join("<br>")}</p>`; }
+  return out;
+}
+function peindre(m) {
+  if (!m.el) return;
+  if (m.role === "user") { m.el.className = "m u"; m.el.innerHTML = `<div>${esc(m.content)}</div>`; return; }
+  m.el.className = "m b";
+  m.el.innerHTML = (m.content ? md(m.content, m) : "") + (m.enCours && !m.content ? `<p class="etat"><i></i>${esc(m.etat || "Réflexion…")}</p>` : "") + (m.err ? `<div class="msg" style="margin:0">${esc(m.err)}</div>` : "")
+    + (m.coupe ? `<div class="msg w" style="margin:0 0 8px">Réponse interrompue avant la fin.</div>` : "")
+    + (m.enCours ? "" : `<div class="mact">${m.content ? `<button class="btn q" data-m="copier">Copier</button>` : ""}${m.err ? `<button class="btn q" data-m="refaire">Réessayer</button>` : m.coupe ? `<button class="btn q" data-m="suite">Poursuivre</button>` : ""}</div>`);
+  m.el.querySelectorAll("[data-m]").forEach(b => b.onclick = () => action(m, b));
+}
+function journal() {
+  const g = $("log"); g.innerHTML = "";
+  if (!conv.m.length) { const c = conv.c, d = document.createElement("div");
+    d.innerHTML = `<p class="in-t">${esc(c.resume || c.description || "Posez votre question : le bot lit les documents de ce contenu avant de répondre.")}</p>${c.questions.length ? `<div class="qs">${c.questions.map(q => `<button type="button">${esc(q)}</button>`).join("")}</div>` : ""}`;
+    d.querySelectorAll(".qs button").forEach(b => b.onclick = () => demander(b.textContent)); g.append(d); return; }
+  for (const m of conv.m) { m.el = document.createElement("div"); g.append(m.el); peindre(m); }
+}
+// Copie : les repères techniques deviennent « (document, p. 12) ».
+const enTexte = m => m.content.replace(/\s*\[\[(\d+:\d+)\]\]/g, (_, k) => m.sources && m.sources[k] ? ` (${m.sources[k].nom}, ${m.sources[k].repere})` : "");
+async function action(m, b) {
+  if (b.dataset.m === "copier") { try { await navigator.clipboard.writeText(enTexte(m).replace(/\*\*/g, "")); b.textContent = "Copié"; } catch { b.textContent = "Copie impossible"; } setTimeout(() => { b.textContent = "Copier"; }, 1600); return; }
+  if (conv.ctl) return;
+  if (b.dataset.m === "suite") return demander("Poursuis ta réponse là où elle s'est arrêtée.");
+  const i = conv.m.indexOf(m), q = conv.m[i - 1].content; conv.m.splice(i - 1); journal(); demander(q);
+}
+async function demander(q) {
+  q = q.trim(); if (!q || conv.ctl) return; const C = conv, b = { role: "assistant", content: "", enCours: true };
+  C.m.push({ role: "user", content: q }, b); C.ctl = new AbortController(); journal(); etatChat(); $("log").scrollTop = 1e9;
+  const visible = () => conv === C, fil = C.m.slice(0, -1).filter((m, i, t) => !(m.err && !m.content) && !(t[i + 1] && t[i + 1].err && !t[i + 1].content)).map(m => ({ role: m.role, content: m.content }));
+  let prevu = false; const maj = () => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; if (!visible()) return; const g = $("log"), bas = g.scrollHeight - g.scrollTop - g.clientHeight < 90; peindre(b); if (bas) g.scrollTop = 1e9; }); };
+  try {
+    const r = await api(IA, { action: "discuter", id: C.c.id, mode, messages: fil }, { signal: C.ctl.signal });
+    const lec = r.body.getReader(), dec = new TextDecoder(); let t = "", fini = false;
+    for (;;) { const { done, value } = await lec.read(); if (done) break; t += dec.decode(value, { stream: true }); let k;
+      while ((k = t.indexOf("\n")) >= 0) { const l = t.slice(0, k); t = t.slice(k + 1); if (!l.trim()) continue; const o = JSON.parse(l);
+        if (o.texte) b.content += o.texte; if (o.etat) b.etat = o.etat; if (o.efface) b.content = "";
+        if (o.erreur) { b.err = o.erreur; b.sources ||= {}; fini = true; } if (o.fin) { b.sources = o.sources; b.coupe = o.coupe; fini = true; } maj(); } }
+    if (!fini) { if (b.content) { b.coupe = true; b.sources = {}; } else b.err = "La connexion s'est interrompue. Reposez la question."; }
+    else if (!b.err && !C.suivi) { C.suivi = true; fetch("/.netlify/functions/track", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tool: "contenus" }) }).catch(() => {}); }
+  } catch (e) { b.sources ||= {}; if (e.name === "AbortError") { if (b.content) b.coupe = true; else b.err = "Réponse arrêtée."; } else b.err = e.message; }
+  b.enCours = false; C.ctl = null; if (visible()) { etatChat(); maj(); }
+}
+$("cin").onsubmit = e => { e.preventDefault(); if (conv.ctl || !$("q").value.trim()) return; const q = $("q").value; $("q").value = ""; demander(q); };
+$("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("cin").requestSubmit(); } };
+$("stop").onclick = () => conv.ctl && conv.ctl.abort();
+
+/* ---------------- passage cité ---------------- */
+let P = null;
+async function source(x, bouton) {
+  document.querySelectorAll(".ref[aria-pressed]").forEach(b => b.removeAttribute("aria-pressed"));
+  $("src").hidden = !x; $("chat").classList.toggle("src", !!x); P = x; if (!x) return;
+  if (bouton) bouton.setAttribute("aria-pressed", "true");
+  $("s-nom").textContent = x.nom; $("s-rep").textContent = x.repere || ""; $("s-txt").textContent = "Chargement…"; $("s-av").disabled = x.n <= 1; const d = conv.c.docs.find(y => y.id === x.doc); $("s-ap").disabled = !d || x.n >= d.sections;
+  try { const r = await (await api(`${DATA}?passage=${conv.c.id}&doc=${x.doc}&n=${x.n}`)).json(); if (P !== x) return; $("s-rep").textContent = r.repere; $("s-txt").textContent = r.texte || "(page sans texte)"; $("s-txt").scrollTop = 0; }
+  catch (e) { if (P === x) $("s-txt").textContent = e.message; }
+}
+$("log").onclick = e => { const b = e.target.closest(".ref[data-k]"); if (!b) return; const m = conv.m.find(y => y.el && y.el.contains(b)); source({ ...m.sources[b.dataset.k] }, b); };
+$("s-x").onclick = () => source(null); $("s-av").onclick = () => source({ ...P, n: P.n - 1, repere: "" }); $("s-ap").onclick = () => source({ ...P, n: P.n + 1, repere: "" });
+
+charger();
+})();
+</script>
+</body>
+</html>

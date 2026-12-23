@@ -88,6 +88,7 @@
   .chat{margin:0 0 0 auto;width:min(720px,100vw);max-width:none;height:100vh;height:100dvh;max-height:none}
   .chat[open]{display:flex}
   .chat.src{width:min(1140px,100vw)}
+  .chat.src.pdf{width:min(1560px,100vw)}
   .chat.wide{width:100vw}
   .cv{flex:1;min-width:0;display:flex;flex-direction:column}
   .ch{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:16px 14px 14px 24px;background:var(--steel);color:var(--paper)}
@@ -138,7 +139,15 @@
   .src-h b{display:block;font-size:.95rem;overflow-wrap:anywhere}
   .src-h span{font-size:.86rem;color:var(--slate)}
   .src-t{padding:18px 20px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;line-height:1.6;flex:1}
-  .src-n{padding:10px 14px;border-top:1px solid var(--line-2);display:flex;justify-content:space-between}
+  .src-n{padding:10px 14px;border-top:1px solid var(--line-2);display:flex;justify-content:space-between;align-items:center}
+  .pdf .src-p{width:auto;flex:1.15 1 0;min-width:0}
+  .src-o{padding:10px 20px 0}
+  .src-w{margin:14px 20px 0;font-size:.86rem;color:var(--slate)}
+  .src-v{flex:1;min-height:0;overflow:auto;padding:16px;background:#DDE3EA;margin-top:10px}
+  .src-v canvas{display:block;margin:0 auto;background:#fff;box-shadow:0 1px 5px rgba(11,42,74,.28)}
+  .src-v p{text-align:center;color:var(--slate);padding:40px 12px}
+  .zo{display:flex;align-items:center;gap:2px;font-size:.84rem;color:var(--slate)}
+  .zo span{min-width:46px;text-align:center}
   @media(max-width:900px){.chat{width:100vw}.src-p{position:absolute;inset:0;width:auto;z-index:2;border:none}.ch{padding-left:18px}.log,.cin{padding-left:18px;padding-right:18px}}
 </style>
 </head>
@@ -169,7 +178,7 @@
     <div class="liste" id="liste"><p class="vide">Chargement des contenus…</p></div>
   </main>
 
-  <div class="colophon" style="margin-top:34px"><span>Gaz de Bordeaux — DATA · 07</span><span>Le texte des documents est conservé sur Netlify et transmis à Claude pour répondre</span></div>
+  <div class="colophon" style="margin-top:34px"><span>Gaz de Bordeaux — DATA · 07</span><span>Les documents sont conservés sur Netlify, leur texte est transmis à Claude pour répondre</span></div>
 </div>
 
 <!-- ajout / paramétrage -->
@@ -205,8 +214,11 @@
 <dialog class="chat" id="chat" aria-labelledby="c-nom">
   <aside class="src-p" id="src" hidden>
     <div class="src-h"><div><b id="s-nom"></b><span id="s-rep"></span></div><button class="x" id="s-x" aria-label="Fermer le passage"></button></div>
+    <div class="src-o" id="s-vue" hidden><div class="seg" role="group" aria-label="Affichage de la source"><button type="button" data-v="page" aria-pressed="true">Page</button><button type="button" data-v="texte" aria-pressed="false">Texte</button></div></div>
+    <p class="src-w" id="s-avis" hidden>Pour voir la vraie page ici, redéposez ce PDF dans « Paramétrer ».</p>
+    <div class="src-v" id="s-pdf" tabindex="0" hidden></div>
     <div class="src-t" id="s-txt"></div>
-    <div class="src-n"><button class="btn q" id="s-av">← Avant</button><button class="btn q" id="s-ap">Après →</button></div>
+    <div class="src-n"><button class="btn q" id="s-av">← Avant</button><div class="zo" id="s-zoom" hidden><button class="btn q" data-z="-1" aria-label="Réduire">−</button><span id="s-z">100 %</span><button class="btn q" data-z="1" aria-label="Agrandir">+</button></div><button class="btn q" id="s-ap">Après →</button></div>
   </aside>
   <div class="cv">
     <header class="ch">
@@ -331,8 +343,9 @@ function decouper(paras) {
   vider(); return out;
 }
 
+const chargerPdfjs = async () => { await lib("pdf.min.js"); pdfjsLib.GlobalWorkerOptions.workerSrc = "pdf.worker.min.js"; };
 async function lirePDF(buf) {
-  await lib("pdf.min.js"); pdfjsLib.GlobalWorkerOptions.workerSrc = "pdf.worker.min.js";
+  await chargerPdfjs();
   let pdf; try { pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise; }
   catch (e) { throw new Error(e.name === "PasswordException" ? "PDF protégé par un mot de passe : enregistrez-en une copie sans protection." : "PDF illisible ou endommagé."); }
   const sections = [], scans = [], O = pdfjsLib.OPS, images = new Set([O.paintImageXObject, O.paintInlineImageXObject, O.paintImageMaskXObject, O.paintJpegXObject]);
@@ -486,7 +499,7 @@ function editer(c) {
   $("f-nom").value = c ? c.nom : ""; $("f-desc").value = c ? c.description : ""; $("f-prompt").value = c ? c.prompt || PROMPT : PROMPT;
   E.depart = etatForm(); $("mod-e").innerHTML = ""; $("mod-s").textContent = ""; stylesUI(); fichiers(); $("mod").showModal(); $("mod").querySelector(".mb").scrollTop = 0;
 }
-const etatForm = () => JSON.stringify([$("f-nom").value, $("f-desc").value, $("f-prompt").value, E.docs.map(d => d.id)]);
+const etatForm = () => JSON.stringify([$("f-nom").value, $("f-desc").value, $("f-prompt").value, E.docs.map(d => d.id + (d.joindre ? "+" : ""))]);
 $("b-add").onclick = () => editer(null);
 function fermerMod() { if (E.occupe) return; if (etatForm() !== E.depart && !confirm("Fermer sans enregistrer ?")) return; $("mod").close(); }
 $("mod-x").onclick = $("mod-c").onclick = fermerMod; $("mod").addEventListener("cancel", e => { e.preventDefault(); fermerMod(); });
@@ -499,6 +512,8 @@ function fichiers() {
       s = [d.pages ? pl(d.pages, d.type === "pptx" ? "diapo" : "page") : "", d.car ? nf(d.car) + " caractères" : ""].filter(Boolean).join(" · ");
       if (sc) { s += (s ? " · " : "") + (d.image ? "sera lue par l'IA" : `${pl(sc, "page")} scannée${sc > 1 ? "s" : ""}, lue${sc > 1 ? "s" : ""} par l'IA`); }
       if (d.manque && d.manque.length) { s += ` · non lue${d.manque.length > 1 ? "s" : ""} : p. ${d.manque.join(", ")}`; k = "w"; }
+      if (d.joindre) s += " · page d'origine ajoutée";
+      else if (d.garde && d.type === "pdf" && !d.octets) s += " · redéposez ce PDF pour voir ses vraies pages";
     }
     return `<li><span class="fn">${esc(d.nom)}<span class="fs ${k}">${esc(s)}</span></span><button class="x" data-r="${d.id}" aria-label="Retirer ${esc(d.nom)}" ${E.occupe ? "disabled" : ""}>${I.x}</button></li>`;
   }).join("");
@@ -516,7 +531,11 @@ async function ajouter(fs) {
   for (const d of neufs) {   // l'un après l'autre : un gros PDF occupe déjà beaucoup de mémoire
     try { Object.assign(d, await lire(d.file)); d.car = d.sections.reduce((s, x) => s + x.t.length, 0); }
     catch (e) { d.err = e.message || "Fichier illisible."; }
-    d.etat = ""; if (E === moi) fichiers();
+    d.etat = "";
+    // PDF ajouté avant l'affichage des pages : on complète le document existant, sans relire ses pages scannées.
+    const vieux = !d.err && d.type === "pdf" && moi.docs.find(x => x.garde && !x.octets && !x.joindre && x.nom === d.nom && x.pages === d.pages);
+    if (vieux) { vieux.file = d.file; vieux.joindre = true; moi.docs = moi.docs.filter(x => x !== d); }
+    if (E === moi) fichiers();
   }
 }
 $("drop").onclick = () => $("file").click(); $("drop").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } };
@@ -546,6 +565,15 @@ async function envoyer(d) {
   for (const s of S) { if (n > 2e6) await pousser(); lot.push(s); n += s.t.length + 40; }
   await pousser(); d.parties = partie; d.nbSections = S.length; d.car = S.reduce((x, s) => x + s.t.length, 0); d.envoye = true;
 }
+// Le PDF d'origine part en morceaux de 1 Mo, quatre à la fois, avec un second essai.
+const MORCEAU = 1048576, urlF = (id, doc, k) => `${DATA}?fichier=${id}&doc=${doc}&k=${k}`;
+async function envoyerPDF(d, avance) {
+  const n = Math.ceil(d.file.size / MORCEAU); let k = 0, faits = 0;
+  await Promise.all(Array.from({ length: Math.min(4, n) }, async () => { while (k < n) { const i = k++, m = d.file.slice(i * MORCEAU, (i + 1) * MORCEAU);
+    for (let essai = 0; ; essai++) try { await api(urlF(E.id, d.id, i), null, { method: "POST", body: m }); break; } catch (e) { if (essai || e.status === 401) throw e; await new Promise(r => setTimeout(r, 1500)); }
+    avance(++faits, n); } }));
+  d.octets = d.file.size;
+}
 $("mod-ok").onclick = async () => {
   const err = t => { $("mod-e").innerHTML = t ? `<div class="msg">${esc(t)}</div>` : ""; if (t) $("mod-e").scrollIntoView({ block: "nearest" }); }; err("");
   const nom = $("f-nom").value.trim(); if (!nom) { err("Donnez un nom au contenu."); $("f-nom").focus(); return; }
@@ -558,9 +586,10 @@ $("mod-ok").onclick = async () => {
     const vide = docs.find(d => !d.garde && !d.envoye && !d.sections.some(s => utile(s.t) > 3));
     if (vide) { vide.err = "Aucune page n'a pu être lue. " + (vide.raison || ""); throw new Error(`« ${vide.nom} » n'a pas pu être lu : retirez-le ou réessayez avec un autre fichier. ${vide.raison || ""}`); }
     let k = 0; for (const d of docs) if (!d.garde && !d.envoye) { dire(`Enregistrement : ${++k} sur ${docs.filter(x => !x.garde).length}`); await envoyer(d); }
+    for (const d of docs) if (d.type === "pdf" && d.file && !d.octets) await envoyerPDF(d, (i, n) => dire(`Envoi de « ${d.nom.slice(0, 40)} » : ${Math.round(i / n * 100)} %`));
     dire("Enregistrement…"); const c0 = E.c;
     const { fiche } = await poster(DATA, { action: "enregistrer", id: E.id, version: c0 ? c0.version : 0, nom, description: $("f-desc").value.trim(), prompt: $("f-prompt").value.trim(),
-      docs: docs.map(d => ({ id: d.id, nom: d.nom, type: d.type, parties: d.parties, sections: d.garde ? d.sections : d.nbSections, car: d.car, pages: d.pages || 0, scannees: d.scannees || 0, manque: d.manque || [] })) });
+      docs: docs.map(d => ({ id: d.id, nom: d.nom, type: d.type, parties: d.parties, sections: d.garde ? d.sections : d.nbSections, car: d.car, pages: d.pages || 0, scannees: d.scannees || 0, octets: d.octets || 0, manque: d.manque || [] })) });
     const change = !c0 || docs.some(d => !d.garde) || docs.length !== c0.docs.length;
     const c = { ...fiche, resume: c0 ? c0.resume : "", questions: c0 ? c0.questions : [] };
     L = c0 ? L.map(x => x.id === c.id ? c : x) : [c, ...L]; if (!c0) $("rech").value = "";
@@ -578,7 +607,7 @@ function ouvrir(c) {
   $("c-nom").textContent = c.nom; $("c-inf").textContent = "Répond à partir de " + pl(c.docs.length, "document");
   $("q").value = conv.brouillon; source(null); journal(); if (!$("chat").open) $("chat").showModal(); history.replaceState(null, "", "#" + c.id); etatChat(); $("log").scrollTop = 1e9; $("q").focus();
 }
-$("chat").addEventListener("close", () => { if (conv) conv.brouillon = $("q").value; conv = null; history.replaceState(null, "", location.pathname); });
+$("chat").addEventListener("close", () => { if (conv) conv.brouillon = $("q").value; source(null); fermerPDF(); conv = null; history.replaceState(null, "", location.pathname); });
 $("c-x").onclick = () => $("chat").close();
 $("c-wide").onclick = () => { const w = $("chat").classList.toggle("wide"); $("c-wide").setAttribute("aria-pressed", w); };
 $("c-new").onclick = () => { if (conv.ctl) conv.ctl.abort(); const c = conv.c; convs.delete(c.id); $("q").value = ""; ouvrir(c); };
@@ -653,16 +682,58 @@ $("cin").onsubmit = e => { e.preventDefault(); if (conv.ctl || !$("q").value.tri
 $("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("cin").requestSubmit(); } };
 $("stop").onclick = () => conv.ctl && conv.ctl.abort();
 
-/* ---------------- passage cité ---------------- */
-let P = null;
+/* ---------------- source citée : la vraie page du PDF, ou le texte lu par le bot ---------------- */
+let P = null, vue = "page", zoom = 1, rendu = null, tourP = 0;
+const pdfs = new Map();   // PDF ouverts pendant la conversation
+const numPage = r => +((/^p\. (\d+)/.exec(r || "") || [])[1] || 0);
+function ouvrirPDF(idC, d) {
+  if (pdfs.has(d.id)) return pdfs.get(d.id);
+  const p = (async () => {
+    await chargerPdfjs();
+    let casse; const panne = new Promise((_, ko) => { casse = ko; }); panne.catch(() => {});
+    const morceaux = {}, prendre = k => morceaux[k] ||= api(urlF(idC, d.id, k)).then(r => r.arrayBuffer()).catch(e => { delete morceaux[k]; throw e; });
+    // Tous les morceaux arrivent en parallèle, six à la fois : pdf.js les parcourt un par un pour trouver une page,
+    // ce qui serait lent. La page s'affiche dès que ses morceaux sont là, sans attendre la fin du fichier.
+    let suivant = 0; const total = Math.ceil(d.octets / MORCEAU);
+    for (let i = 0; i < 6; i++) (async () => { while (suivant < total && pdfs.has(d.id)) await prendre(suivant++).catch(() => {}); })();
+    const t = new pdfjsLib.PDFDataRangeTransport(d.octets, null);
+    t.requestDataRange = async (de, a) => { try {
+      const k0 = Math.floor(de / MORCEAU), l = await Promise.all(Array.from({ length: Math.floor((a - 1) / MORCEAU) - k0 + 1 }, (_, i) => prendre(k0 + i)));
+      const o = new Uint8Array(a - de); l.forEach((b, i) => { const pos = (k0 + i) * MORCEAU, s = Math.max(de, pos), f = Math.min(a, pos + b.byteLength); if (f > s) o.set(new Uint8Array(b, s - pos, f - s), s - de); });
+      t.onDataRange(de, o); } catch (e) { pdfs.delete(d.id); casse(e); } };
+    const tache = pdfjsLib.getDocument({ range: t, rangeChunkSize: MORCEAU, disableAutoFetch: true, disableStream: true });
+    return { doc: await Promise.race([tache.promise, panne]), panne, tache };
+  })();
+  pdfs.set(d.id, p); p.catch(() => pdfs.delete(d.id)); return p;
+}
+function fermerPDF() { for (const p of pdfs.values()) p.then(x => x.tache.destroy()).catch(() => {}); pdfs.clear(); }
+async function dessinerPage(garder) {
+  const x = P, d = x && conv && conv.c.docs.find(y => y.id === x.doc), n = x && numPage(x.repere), z = $("s-pdf"), moi = ++tourP;
+  if (!d || !n || z.hidden) return; if (!garder) z.innerHTML = "<p>Chargement de la page…</p>";
+  try {
+    const { doc, panne } = await ouvrirPDF(conv.c.id, d), page = await Promise.race([doc.getPage(n), panne]); if (moi !== tourP) return;
+    const larg = Math.max(200, z.clientWidth - 32) * zoom, v1 = page.getViewport({ scale: 1 }), dpr = Math.min(3, window.devicePixelRatio || 1);
+    let e = larg / v1.width * dpr; e = Math.min(e, Math.sqrt(16e6 / (v1.width * v1.height)));   // limite de taille d'une image dans le navigateur
+    const v = page.getViewport({ scale: e }), c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height); c.style.width = larg + "px"; c.setAttribute("role", "img"); c.setAttribute("aria-label", `${d.nom}, page ${n}`);
+    if (rendu) rendu.cancel(); const r = rendu = page.render({ canvasContext: c.getContext("2d"), viewport: v }); await Promise.race([r.promise, panne]); if (moi !== tourP) return;
+    const h = z.scrollTop / (z.scrollHeight || 1); z.replaceChildren(c); z.scrollTop = garder ? h * z.scrollHeight : 0; if (zoom > 1) z.scrollLeft = (z.scrollWidth - z.clientWidth) / 2;
+  } catch (err) { if (moi === tourP && err.name !== "RenderingCancelledException") z.innerHTML = `<p>${esc(err.status ? err.message : "Cette page n'a pas pu être affichée. Le texte lu par le bot reste disponible.")}</p>`; }
+}
 async function source(x, bouton) {
   document.querySelectorAll(".ref[aria-pressed]").forEach(b => b.removeAttribute("aria-pressed"));
-  $("src").hidden = !x; $("chat").classList.toggle("src", !!x); P = x; if (!x) return;
+  const d = x && conv.c.docs.find(y => y.id === x.doc), pdf = !!(d && d.type === "pdf" && d.octets), page = pdf && vue === "page";
+  $("src").hidden = !x; $("chat").classList.toggle("src", !!x); $("chat").classList.toggle("pdf", page); P = x; tourP++; if (!x) return;
   if (bouton) bouton.setAttribute("aria-pressed", "true");
-  $("s-nom").textContent = x.nom; $("s-rep").textContent = x.repere || ""; $("s-txt").textContent = "Chargement…"; $("s-av").disabled = x.n <= 1; const d = conv.c.docs.find(y => y.id === x.doc); $("s-ap").disabled = !d || x.n >= d.sections;
-  try { const r = await (await api(`${DATA}?passage=${conv.c.id}&doc=${x.doc}&n=${x.n}`)).json(); if (P !== x) return; $("s-rep").textContent = r.repere; $("s-txt").textContent = r.texte || "(page sans texte)"; $("s-txt").scrollTop = 0; }
-  catch (e) { if (P === x) $("s-txt").textContent = e.message; }
+  $("s-vue").hidden = !pdf; $("s-pdf").hidden = $("s-zoom").hidden = !page; $("s-txt").hidden = page; $("s-avis").hidden = !(d && d.type === "pdf" && !d.octets);
+  for (const b of $("s-vue").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.v === vue);
+  $("s-nom").textContent = x.nom; $("s-rep").textContent = x.repere || ""; $("s-txt").textContent = "Chargement…"; $("s-av").disabled = x.n <= 1; $("s-ap").disabled = !d || x.n >= d.sections;
+  const connue = !!numPage(x.repere); if (page && connue) dessinerPage();
+  try { const r = await (await api(`${DATA}?passage=${conv.c.id}&doc=${x.doc}&n=${x.n}`)).json(); if (P !== x) return; x.repere = r.repere; $("s-rep").textContent = r.repere; $("s-txt").textContent = r.texte || "(page sans texte)"; $("s-txt").scrollTop = 0; if (page && !connue) dessinerPage(); }
+  catch (e) { if (P !== x) return; $("s-txt").textContent = e.message; if (page && !connue) $("s-pdf").innerHTML = `<p>${esc(e.message)}</p>`; }
 }
+$("s-vue").onclick = e => { const b = e.target.closest("button"); if (!b || b.dataset.v === vue) return; vue = b.dataset.v; const actif = $("log").querySelector(".ref[aria-pressed]"); source({ ...P }, actif); };
+$("s-zoom").onclick = e => { const b = e.target.closest("button"); if (!b) return; const Z = [.5, .75, 1, 1.25, 1.5, 2, 3], i = Z.indexOf(zoom) + +b.dataset.z; if (!Z[i]) return; zoom = Z[i]; $("s-z").textContent = Math.round(zoom * 100) + " %"; dessinerPage(true); };
+let largeur = 0, minuteur; new ResizeObserver(() => { const l = $("s-pdf").clientWidth; if (!l || Math.abs(l - largeur) < 20) return; largeur = l; clearTimeout(minuteur); minuteur = setTimeout(() => { if ($("s-pdf").querySelector("canvas")) dessinerPage(true); }, 150); }).observe($("s-pdf"));
 $("log").onclick = e => { const b = e.target.closest(".ref[data-k]"); if (!b) return; const m = conv.m.find(y => y.el && y.el.contains(b)); source({ ...m.sources[b.dataset.k] }, b); };
 $("s-x").onclick = () => source(null); $("s-av").onclick = () => source({ ...P, n: P.n - 1, repere: "" }); $("s-ap").onclick = () => source({ ...P, n: P.n + 1, repere: "" });
 
